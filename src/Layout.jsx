@@ -15,7 +15,8 @@ import {
   Users,
   Clock,
   Star,
-  CreditCard
+  CreditCard,
+  Bell
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet";
@@ -69,6 +70,7 @@ export default function Layout({ children, currentPageName }) {
     { name: "Bloqueios", icon: Clock, page: "AdminBlockedTimes" },
     { name: "Fidelidade", icon: Star, page: "AdminLoyalty" },
     { name: "Pagamentos", icon: CreditCard, page: "AdminPayments" },
+    { name: "Notificações", icon: Bell, page: "AdminNotifications" },
     { name: "Avaliações", icon: Star, page: "AdminReviews" },
     { name: "Assinatura", icon: CreditCard, page: "AdminSubscription" },
     { name: "Configurações", icon: Settings, page: "AdminSettings" },

@@ -25,6 +25,7 @@ import ServiceCard from "@/components/ui/ServiceCard";
 import BarberCard from "@/components/ui/BarberCard";
 import TimeSlotPicker from "@/components/ui/TimeSlotPicker";
 import PaymentStep from "@/components/booking/PaymentStep";
+import NotificationService from "@/components/utils/NotificationService";
 
 const steps = [
   { id: 1, title: "Serviço", icon: Scissors },
@@ -196,7 +197,15 @@ export default function Booking() {
         ...(payment || {})
       };
 
-      await base44.entities.Appointment.create(appointmentData);
+      const newAppointment = await base44.entities.Appointment.create(appointmentData);
+      
+      // Enviar notificações
+      NotificationService.sendNotification({
+        barbershop_id: barbershopId,
+        appointment: { ...appointmentData, id: newAppointment.id },
+        recipient: { id: user.id, email: user.email, phone: user.phone },
+        notification_type: "booking_confirmation"
+      });
       
       toast.success("Agendamento realizado com sucesso!");
       navigate(createPageUrl("MyAppointments"));
