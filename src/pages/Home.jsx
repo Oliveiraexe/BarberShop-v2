@@ -1,10 +1,249 @@
-// Placeholder file, this should be overridden by the generated code
-
+import React, { useState, useEffect } from "react";
+import { base44 } from "@/api/base44Client";
+import { Link } from "react-router-dom";
+import { createPageUrl } from "@/utils";
+import { useQuery } from "@tanstack/react-query";
+import { 
+  Search, 
+  MapPin, 
+  Star, 
+  Scissors, 
+  ChevronRight,
+  Sparkles,
+  Clock,
+  Users,
+  Award
+} from "lucide-react";
+import { Input } from "@/components/ui/input";
+import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
+import BarbershopCard from "@/components/ui/BarbershopCard";
 
 export default function Home() {
+  const [searchQuery, setSearchQuery] = useState("");
+  const [user, setUser] = useState(null);
+
+  useEffect(() => {
+    loadUser();
+  }, []);
+
+  const loadUser = async () => {
+    try {
+      const currentUser = await base44.auth.me();
+      setUser(currentUser);
+    } catch (error) {
+      setUser(null);
+    }
+  };
+
+  const { data: barbershops = [], isLoading } = useQuery({
+    queryKey: ["barbershops"],
+    queryFn: () => base44.entities.Barbershop.filter({ is_active: true }),
+  });
+
+  const filteredBarbershops = barbershops.filter(b => 
+    b.name?.toLowerCase().includes(searchQuery.toLowerCase()) ||
+    b.city?.toLowerCase().includes(searchQuery.toLowerCase())
+  );
+
+  const stats = [
+    { icon: Scissors, value: "500+", label: "Barbearias" },
+    { icon: Users, value: "50k+", label: "Clientes" },
+    { icon: Star, value: "4.9", label: "Avaliação Média" },
+    { icon: Award, value: "100k+", label: "Agendamentos" },
+  ];
 
   return (
-    <div>
+    <div className="min-h-screen">
+      {/* Hero Section */}
+      <section className="relative bg-[#0A0A0B] overflow-hidden">
+        {/* Background Pattern */}
+        <div className="absolute inset-0 opacity-5">
+          <div className="absolute inset-0" style={{
+            backgroundImage: `url("data:image/svg+xml,%3Csvg width='60' height='60' viewBox='0 0 60 60' xmlns='http://www.w3.org/2000/svg'%3E%3Cg fill='none' fill-rule='evenodd'%3E%3Cg fill='%23C9A227' fill-opacity='1'%3E%3Cpath d='M36 34v-4h-2v4h-4v2h4v4h2v-4h4v-2h-4zm0-30V0h-2v4h-4v2h4v4h2V6h4V4h-4zM6 34v-4H4v4H0v2h4v4h2v-4h4v-2H6zM6 4V0H4v4H0v2h4v4h2V6h4V4H6z'/%3E%3C/g%3E%3C/g%3E%3C/svg%3E")`,
+          }} />
+        </div>
+        
+        <div className="relative max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-20 lg:py-32">
+          <div className="grid lg:grid-cols-2 gap-12 items-center">
+            <div className="text-center lg:text-left">
+              <div className="inline-flex items-center gap-2 bg-[#C9A227]/20 text-[#C9A227] px-4 py-2 rounded-full text-sm font-medium mb-6">
+                <Sparkles className="w-4 h-4" />
+                Plataforma #1 de Agendamentos
+              </div>
+              
+              <h1 className="text-4xl sm:text-5xl lg:text-6xl font-bold text-white leading-tight">
+                Agende seu corte com{" "}
+                <span className="text-transparent bg-clip-text bg-gradient-to-r from-[#C9A227] to-[#E8D48A]">
+                  estilo
+                </span>
+              </h1>
+              
+              <p className="mt-6 text-lg text-gray-400 max-w-xl mx-auto lg:mx-0">
+                Encontre as melhores barbearias da sua cidade, escolha seu barbeiro favorito e agende em segundos.
+              </p>
+              
+              {/* Search Bar */}
+              <div className="mt-8 flex flex-col sm:flex-row gap-3 max-w-lg mx-auto lg:mx-0">
+                <div className="relative flex-1">
+                  <Search className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-gray-400" />
+                  <Input
+                    placeholder="Buscar barbearia ou cidade..."
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    className="pl-12 h-14 bg-white/10 border-white/20 text-white placeholder:text-gray-400 focus:border-[#C9A227] focus:ring-[#C9A227]"
+                  />
+                </div>
+                <Button className="h-14 px-8 bg-[#C9A227] hover:bg-[#E8D48A] text-[#0A0A0B] font-semibold">
+                  <MapPin className="w-5 h-5 mr-2" />
+                  Buscar
+                </Button>
+              </div>
+              
+              {/* Stats */}
+              <div className="mt-12 grid grid-cols-2 sm:grid-cols-4 gap-6">
+                {stats.map((stat, idx) => (
+                  <div key={idx} className="text-center">
+                    <stat.icon className="w-6 h-6 text-[#C9A227] mx-auto mb-2" />
+                    <p className="text-2xl font-bold text-white">{stat.value}</p>
+                    <p className="text-sm text-gray-400">{stat.label}</p>
+                  </div>
+                ))}
+              </div>
+            </div>
+            
+            {/* Hero Image */}
+            <div className="hidden lg:block relative">
+              <div className="relative rounded-3xl overflow-hidden shadow-2xl">
+                <img
+                  src="https://images.unsplash.com/photo-1621605815971-fbc98d665033?w=800"
+                  alt="Barbearia"
+                  className="w-full h-[500px] object-cover"
+                />
+                <div className="absolute inset-0 bg-gradient-to-t from-[#0A0A0B] via-transparent to-transparent" />
+              </div>
+              
+              {/* Floating Cards */}
+              <div className="absolute -bottom-6 -left-6 bg-white rounded-2xl p-4 shadow-xl animate-bounce">
+                <div className="flex items-center gap-3">
+                  <div className="w-12 h-12 rounded-full bg-gradient-to-br from-[#C9A227] to-[#E8D48A] flex items-center justify-center">
+                    <Clock className="w-6 h-6 text-[#0A0A0B]" />
+                  </div>
+                  <div>
+                    <p className="text-sm font-semibold">Agendamento rápido</p>
+                    <p className="text-xs text-gray-500">Em menos de 1 minuto</p>
+                  </div>
+                </div>
+              </div>
+              
+              <div className="absolute -top-6 -right-6 bg-white rounded-2xl p-4 shadow-xl">
+                <div className="flex items-center gap-2">
+                  <Star className="w-5 h-5 text-[#C9A227] fill-[#C9A227]" />
+                  <Star className="w-5 h-5 text-[#C9A227] fill-[#C9A227]" />
+                  <Star className="w-5 h-5 text-[#C9A227] fill-[#C9A227]" />
+                  <Star className="w-5 h-5 text-[#C9A227] fill-[#C9A227]" />
+                  <Star className="w-5 h-5 text-[#C9A227] fill-[#C9A227]" />
+                </div>
+                <p className="text-sm font-semibold mt-1">+50.000 avaliações</p>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* Barbershops Section */}
+      <section className="py-16 lg:py-24 bg-[#FAFAFA]">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+          <div className="flex items-center justify-between mb-8">
+            <div>
+              <h2 className="text-2xl sm:text-3xl font-bold text-[#0A0A0B]">
+                Barbearias em Destaque
+              </h2>
+              <p className="text-gray-500 mt-1">
+                As melhores barbearias avaliadas pelos nossos clientes
+              </p>
+            </div>
+            <Link to={createPageUrl("AllBarbershops")}>
+              <Button variant="ghost" className="hidden sm:flex text-[#C9A227] hover:text-[#C9A227] hover:bg-[#C9A227]/10">
+                Ver todas
+                <ChevronRight className="w-4 h-4 ml-1" />
+              </Button>
+            </Link>
+          </div>
+
+          {isLoading ? (
+            <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-6">
+              {[1, 2, 3].map((i) => (
+                <div key={i} className="rounded-xl overflow-hidden">
+                  <Skeleton className="h-48 w-full" />
+                  <div className="p-4 space-y-3">
+                    <Skeleton className="h-6 w-3/4" />
+                    <Skeleton className="h-4 w-1/2" />
+                  </div>
+                </div>
+              ))}
+            </div>
+          ) : filteredBarbershops.length > 0 ? (
+            <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-6">
+              {filteredBarbershops.map((barbershop) => (
+                <BarbershopCard key={barbershop.id} barbershop={barbershop} />
+              ))}
+            </div>
+          ) : (
+            <div className="text-center py-16">
+              <Scissors className="w-16 h-16 text-gray-300 mx-auto mb-4" />
+              <h3 className="text-xl font-semibold text-gray-600">
+                Nenhuma barbearia encontrada
+              </h3>
+              <p className="text-gray-500 mt-2">
+                Tente buscar por outro termo ou cidade
+              </p>
+            </div>
+          )}
+        </div>
+      </section>
+
+      {/* CTA Section */}
+      <section className="py-16 lg:py-24 bg-[#0A0A0B]">
+        <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 text-center">
+          <h2 className="text-3xl sm:text-4xl font-bold text-white">
+            Tem uma barbearia?
+          </h2>
+          <p className="mt-4 text-lg text-gray-400">
+            Cadastre sua barbearia e comece a receber agendamentos online hoje mesmo
+          </p>
+          <div className="mt-8 flex flex-col sm:flex-row gap-4 justify-center">
+            <Link to={createPageUrl("CreateBarbershop")}>
+              <Button size="lg" className="bg-[#C9A227] hover:bg-[#E8D48A] text-[#0A0A0B] font-semibold px-8">
+                <Scissors className="w-5 h-5 mr-2" />
+                Cadastrar Barbearia
+              </Button>
+            </Link>
+            <Link to={createPageUrl("Pricing")}>
+              <Button size="lg" variant="outline" className="border-white/20 text-white hover:bg-white/10 px-8">
+                Ver Planos
+              </Button>
+            </Link>
+          </div>
+        </div>
+      </section>
+
+      {/* Footer */}
+      <footer className="bg-[#0A0A0B] border-t border-[#2A2A2B] py-12">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+          <div className="flex flex-col md:flex-row items-center justify-between gap-6">
+            <div className="flex items-center gap-2">
+              <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-[#C9A227] to-[#E8D48A] flex items-center justify-center">
+                <Scissors className="w-5 h-5 text-[#0A0A0B]" />
+              </div>
+              <span className="text-white font-bold text-xl">BarberPro</span>
+            </div>
+            <p className="text-gray-500 text-sm">
+              © 2024 BarberPro. Todos os direitos reservados.
+            </p>
+          </div>
+        </div>
+      </footer>
     </div>
   );
 }

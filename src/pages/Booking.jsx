@@ -1,0 +1,470 @@
+import React, { useState, useEffect } from "react";
+import { base44 } from "@/api/base44Client";
+import { useNavigate } from "react-router-dom";
+import { createPageUrl } from "@/utils";
+import { useQuery } from "@tanstack/react-query";
+import {
+  Scissors,
+  User,
+  Calendar as CalendarIcon,
+  Clock,
+  ChevronLeft,
+  ChevronRight,
+  Check,
+  Loader2,
+  MapPin
+} from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { Calendar } from "@/components/ui/calendar";
+import { Textarea } from "@/components/ui/textarea";
+import { toast } from "sonner";
+import { format, addDays, isBefore, startOfDay, parseISO } from "date-fns";
+import { ptBR } from "date-fns/locale";
+import ServiceCard from "@/components/ui/ServiceCard";
+import BarberCard from "@/components/ui/BarberCard";
+import TimeSlotPicker from "@/components/ui/TimeSlotPicker";
+
+const steps = [
+  { id: 1, title: "Serviço", icon: Scissors },
+  { id: 2, title: "Barbeiro", icon: User },
+  { id: 3, title: "Data e Hora", icon: CalendarIcon },
+  { id: 4, title: "Confirmação", icon: Check },
+];
+
+export default function Booking() {
+  const navigate = useNavigate();
+  const urlParams = new URLSearchParams(window.location.search);
+  const barbershopId = urlParams.get("barbershop");
+
+  const [currentStep, setCurrentStep] = useState(1);
+  const [selectedService, setSelectedService] = useState(null);
+  const [selectedBarber, setSelectedBarber] = useState(null);
+  const [selectedDate, setSelectedDate] = useState(null);
+  const [selectedTime, setSelectedTime] = useState(null);
+  const [notes, setNotes] = useState("");
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [user, setUser] = useState(null);
+
+  useEffect(() => {
+    loadUser();
+  }, []);
+
+  const loadUser = async () => {
+    try {
+      const currentUser = await base44.auth.me();
+      setUser(currentUser);
+    } catch (error) {
+      base44.auth.redirectToLogin(window.location.href);
+    }
+  };
+
+  const { data: barbershop } = useQuery({
+    queryKey: ["barbershop", barbershopId],
+    queryFn: async () => {
+      const results = await base44.entities.Barbershop.filter({ id: barbershopId });
+      return results[0];
+    },
+    enabled: !!barbershopId,
+  });
+
+  const { data: services = [] } = useQuery({
+    queryKey: ["services", barbershopId],
+    queryFn: () => base44.entities.Service.filter({ barbershop_id: barbershopId, is_active: true }),
+    enabled: !!barbershopId,
+  });
+
+  const { data: barbers = [] } = useQuery({
+    queryKey: ["barbers", barbershopId],
+    queryFn: () => base44.entities.Barber.filter({ barbershop_id: barbershopId, is_active: true }),
+    enabled: !!barbershopId,
+  });
+
+  const { data: appointments = [] } = useQuery({
+    queryKey: ["appointments", barbershopId, selectedBarber?.id, selectedDate],
+    queryFn: () => base44.entities.Appointment.filter({
+      barbershop_id: barbershopId,
+      barber_id: selectedBarber?.id,
+      date: format(selectedDate, "yyyy-MM-dd"),
+      status: ["pending", "confirmed"]
+    }),
+    enabled: !!selectedBarber && !!selectedDate,
+  });
+
+  const { data: blockedTimes = [] } = useQuery({
+    queryKey: ["blockedTimes", barbershopId, selectedBarber?.id],
+    queryFn: () => base44.entities.BlockedTime.filter({
+      barbershop_id: barbershopId,
+      barber_id: selectedBarber?.id
+    }),
+    enabled: !!selectedBarber,
+  });
+
+  // Generate time slots
+  const generateTimeSlots = () => {
+    if (!selectedDate || !selectedBarber) return [];
+    
+    const slots = [];
+    const startHour = 9;
+    const endHour = 20;
+    
+    for (let hour = startHour; hour < endHour; hour++) {
+      for (let minute = 0; minute < 60; minute += 30) {
+        slots.push(`${hour.toString().padStart(2, "0")}:${minute.toString().padStart(2, "0")}`);
+      }
+    }
+    
+    return slots;
+  };
+
+  const getBookedSlots = () => {
+    return appointments.map(apt => apt.time);
+  };
+
+  const calculateEndTime = (startTime, duration) => {
+    const [hours, minutes] = startTime.split(":").map(Number);
+    const totalMinutes = hours * 60 + minutes + duration;
+    const endHours = Math.floor(totalMinutes / 60);
+    const endMinutes = totalMinutes % 60;
+    return `${endHours.toString().padStart(2, "0")}:${endMinutes.toString().padStart(2, "0")}`;
+  };
+
+  const handleSubmit = async () => {
+    if (!user) {
+      base44.auth.redirectToLogin(window.location.href);
+      return;
+    }
+
+    setIsSubmitting(true);
+    
+    try {
+      const appointmentData = {
+        barbershop_id: barbershopId,
+        barber_id: selectedBarber.id,
+        client_id: user.id,
+        client_name: user.full_name || user.email,
+        client_phone: user.phone || "",
+        service_id: selectedService.id,
+        service_name: selectedService.name,
+        service_price: selectedService.price,
+        service_duration: selectedService.duration,
+        date: format(selectedDate, "yyyy-MM-dd"),
+        time: selectedTime,
+        end_time: calculateEndTime(selectedTime, selectedService.duration),
+        notes: notes,
+        status: "pending"
+      };
+
+      await base44.entities.Appointment.create(appointmentData);
+      
+      toast.success("Agendamento realizado com sucesso!");
+      navigate(createPageUrl("MyAppointments"));
+    } catch (error) {
+      toast.error("Erro ao realizar agendamento. Tente novamente.");
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const canProceed = () => {
+    switch (currentStep) {
+      case 1: return !!selectedService;
+      case 2: return !!selectedBarber;
+      case 3: return !!selectedDate && !!selectedTime;
+      case 4: return true;
+      default: return false;
+    }
+  };
+
+  if (!barbershop) {
+    return (
+      <div className="min-h-screen bg-[#FAFAFA] flex items-center justify-center">
+        <Loader2 className="w-8 h-8 animate-spin text-[#C9A227]" />
+      </div>
+    );
+  }
+
+  return (
+    <div className="min-h-screen bg-[#FAFAFA]">
+      {/* Header */}
+      <div className="bg-[#0A0A0B] py-6">
+        <div className="max-w-4xl mx-auto px-4">
+          <div className="flex items-center gap-4">
+            <Button
+              variant="ghost"
+              size="icon"
+              onClick={() => navigate(-1)}
+              className="text-white hover:bg-white/10"
+            >
+              <ChevronLeft className="w-5 h-5" />
+            </Button>
+            <div>
+              <h1 className="text-xl font-bold text-white">Agendar Horário</h1>
+              <p className="text-gray-400 text-sm">{barbershop.name}</p>
+            </div>
+          </div>
+
+          {/* Progress Steps */}
+          <div className="flex items-center justify-between mt-8">
+            {steps.map((step, idx) => (
+              <React.Fragment key={step.id}>
+                <div className="flex flex-col items-center">
+                  <div
+                    className={`w-10 h-10 rounded-full flex items-center justify-center transition-all ${
+                      currentStep >= step.id
+                        ? "bg-[#C9A227] text-[#0A0A0B]"
+                        : "bg-[#2A2A2B] text-gray-500"
+                    }`}
+                  >
+                    <step.icon className="w-5 h-5" />
+                  </div>
+                  <span className={`text-xs mt-2 hidden sm:block ${
+                    currentStep >= step.id ? "text-[#C9A227]" : "text-gray-500"
+                  }`}>
+                    {step.title}
+                  </span>
+                </div>
+                {idx < steps.length - 1 && (
+                  <div className={`flex-1 h-0.5 mx-2 ${
+                    currentStep > step.id ? "bg-[#C9A227]" : "bg-[#2A2A2B]"
+                  }`} />
+                )}
+              </React.Fragment>
+            ))}
+          </div>
+        </div>
+      </div>
+
+      {/* Content */}
+      <div className="max-w-4xl mx-auto px-4 py-8">
+        {/* Step 1: Service Selection */}
+        {currentStep === 1 && (
+          <div className="space-y-6">
+            <div>
+              <h2 className="text-2xl font-bold text-[#0A0A0B]">Escolha o Serviço</h2>
+              <p className="text-gray-500 mt-1">Selecione o serviço que deseja agendar</p>
+            </div>
+            <div className="space-y-4">
+              {services.map((service) => (
+                <ServiceCard
+                  key={service.id}
+                  service={service}
+                  selected={selectedService?.id === service.id}
+                  onClick={() => setSelectedService(service)}
+                />
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* Step 2: Barber Selection */}
+        {currentStep === 2 && (
+          <div className="space-y-6">
+            <div>
+              <h2 className="text-2xl font-bold text-[#0A0A0B]">Escolha o Barbeiro</h2>
+              <p className="text-gray-500 mt-1">Selecione o profissional de sua preferência</p>
+            </div>
+            <div className="grid sm:grid-cols-2 gap-4">
+              {barbers.map((barber) => (
+                <BarberCard
+                  key={barber.id}
+                  barber={barber}
+                  selected={selectedBarber?.id === barber.id}
+                  onClick={() => setSelectedBarber(barber)}
+                />
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* Step 3: Date and Time */}
+        {currentStep === 3 && (
+          <div className="space-y-6">
+            <div>
+              <h2 className="text-2xl font-bold text-[#0A0A0B]">Escolha Data e Horário</h2>
+              <p className="text-gray-500 mt-1">Selecione quando deseja ser atendido</p>
+            </div>
+            
+            <div className="grid md:grid-cols-2 gap-6">
+              <Card className="p-4 border-0 shadow-sm">
+                <Calendar
+                  mode="single"
+                  selected={selectedDate}
+                  onSelect={(date) => {
+                    setSelectedDate(date);
+                    setSelectedTime(null);
+                  }}
+                  disabled={(date) => isBefore(date, startOfDay(new Date()))}
+                  locale={ptBR}
+                  className="rounded-md"
+                />
+              </Card>
+
+              <Card className="p-4 border-0 shadow-sm">
+                {selectedDate ? (
+                  <>
+                    <p className="font-semibold mb-4">
+                      {format(selectedDate, "EEEE, d 'de' MMMM", { locale: ptBR })}
+                    </p>
+                    <TimeSlotPicker
+                      slots={generateTimeSlots()}
+                      selectedTime={selectedTime}
+                      onSelect={setSelectedTime}
+                      bookedSlots={getBookedSlots()}
+                    />
+                  </>
+                ) : (
+                  <div className="flex items-center justify-center h-full text-gray-500">
+                    <p>Selecione uma data primeiro</p>
+                  </div>
+                )}
+              </Card>
+            </div>
+          </div>
+        )}
+
+        {/* Step 4: Confirmation */}
+        {currentStep === 4 && (
+          <div className="space-y-6">
+            <div>
+              <h2 className="text-2xl font-bold text-[#0A0A0B]">Confirmar Agendamento</h2>
+              <p className="text-gray-500 mt-1">Revise os detalhes do seu agendamento</p>
+            </div>
+
+            <Card className="p-6 border-0 shadow-sm">
+              <div className="space-y-6">
+                {/* Barbershop */}
+                <div className="flex items-center gap-4 pb-4 border-b">
+                  <div className="w-14 h-14 rounded-xl overflow-hidden">
+                    <img
+                      src={barbershop.logo_url || "https://images.unsplash.com/photo-1621605815971-fbc98d665033?w=200"}
+                      alt={barbershop.name}
+                      className="w-full h-full object-cover"
+                    />
+                  </div>
+                  <div>
+                    <h3 className="font-semibold">{barbershop.name}</h3>
+                    <p className="text-sm text-gray-500 flex items-center gap-1">
+                      <MapPin className="w-4 h-4" />
+                      {barbershop.city || barbershop.address}
+                    </p>
+                  </div>
+                </div>
+
+                {/* Details */}
+                <div className="grid sm:grid-cols-2 gap-4">
+                  <div className="flex items-center gap-3">
+                    <div className="w-10 h-10 rounded-lg bg-[#C9A227]/10 flex items-center justify-center">
+                      <Scissors className="w-5 h-5 text-[#C9A227]" />
+                    </div>
+                    <div>
+                      <p className="text-sm text-gray-500">Serviço</p>
+                      <p className="font-semibold">{selectedService?.name}</p>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-3">
+                    <div className="w-10 h-10 rounded-lg bg-[#C9A227]/10 flex items-center justify-center">
+                      <User className="w-5 h-5 text-[#C9A227]" />
+                    </div>
+                    <div>
+                      <p className="text-sm text-gray-500">Barbeiro</p>
+                      <p className="font-semibold">{selectedBarber?.name}</p>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-3">
+                    <div className="w-10 h-10 rounded-lg bg-[#C9A227]/10 flex items-center justify-center">
+                      <CalendarIcon className="w-5 h-5 text-[#C9A227]" />
+                    </div>
+                    <div>
+                      <p className="text-sm text-gray-500">Data</p>
+                      <p className="font-semibold">
+                        {selectedDate && format(selectedDate, "d 'de' MMMM 'de' yyyy", { locale: ptBR })}
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-3">
+                    <div className="w-10 h-10 rounded-lg bg-[#C9A227]/10 flex items-center justify-center">
+                      <Clock className="w-5 h-5 text-[#C9A227]" />
+                    </div>
+                    <div>
+                      <p className="text-sm text-gray-500">Horário</p>
+                      <p className="font-semibold">
+                        {selectedTime} ({selectedService?.duration} min)
+                      </p>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Notes */}
+                <div>
+                  <label className="text-sm font-medium text-gray-700 mb-2 block">
+                    Observações (opcional)
+                  </label>
+                  <Textarea
+                    placeholder="Alguma observação especial?"
+                    value={notes}
+                    onChange={(e) => setNotes(e.target.value)}
+                    rows={3}
+                  />
+                </div>
+
+                {/* Total */}
+                <div className="flex items-center justify-between pt-4 border-t">
+                  <span className="text-lg font-medium">Total</span>
+                  <span className="text-2xl font-bold text-[#C9A227]">
+                    R$ {selectedService?.price?.toFixed(2)}
+                  </span>
+                </div>
+              </div>
+            </Card>
+          </div>
+        )}
+
+        {/* Navigation */}
+        <div className="flex items-center justify-between mt-8">
+          <Button
+            variant="outline"
+            onClick={() => setCurrentStep(currentStep - 1)}
+            disabled={currentStep === 1}
+            className="gap-2"
+          >
+            <ChevronLeft className="w-4 h-4" />
+            Voltar
+          </Button>
+
+          {currentStep < 4 ? (
+            <Button
+              onClick={() => setCurrentStep(currentStep + 1)}
+              disabled={!canProceed()}
+              className="bg-[#C9A227] hover:bg-[#E8D48A] text-[#0A0A0B] gap-2"
+            >
+              Próximo
+              <ChevronRight className="w-4 h-4" />
+            </Button>
+          ) : (
+            <Button
+              onClick={handleSubmit}
+              disabled={isSubmitting}
+              className="bg-[#C9A227] hover:bg-[#E8D48A] text-[#0A0A0B] gap-2"
+            >
+              {isSubmitting ? (
+                <>
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                  Agendando...
+                </>
+              ) : (
+                <>
+                  <Check className="w-4 h-4" />
+                  Confirmar Agendamento
+                </>
+              )}
+            </Button>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
