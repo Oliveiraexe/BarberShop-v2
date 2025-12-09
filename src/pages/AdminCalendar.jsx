@@ -1,0 +1,378 @@
+import React, { useState, useEffect } from "react";
+import { base44 } from "@/api/base44Client";
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import {
+  Calendar as CalendarIcon,
+  ChevronLeft,
+  ChevronRight,
+  Filter,
+  CheckCircle,
+  X,
+  Clock,
+  User,
+  Loader2
+} from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { Badge } from "@/components/ui/badge";
+import { Calendar } from "@/components/ui/calendar";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
+import { toast } from "sonner";
+import { format, addDays, startOfWeek, parseISO, isSameDay } from "date-fns";
+import { ptBR } from "date-fns/locale";
+import AppointmentCard from "@/components/ui/AppointmentCard";
+
+const statusColors = {
+  pending: "bg-yellow-100 border-yellow-300",
+  confirmed: "bg-blue-100 border-blue-300",
+  completed: "bg-green-100 border-green-300",
+  cancelled: "bg-red-100 border-red-300",
+  no_show: "bg-gray-100 border-gray-300",
+};
+
+export default function AdminCalendar() {
+  const queryClient = useQueryClient();
+  const [user, setUser] = useState(null);
+  const [barbershop, setBarbershop] = useState(null);
+  const [selectedDate, setSelectedDate] = useState(new Date());
+  const [selectedBarber, setSelectedBarber] = useState("all");
+  const [actionDialog, setActionDialog] = useState({ open: false, type: null, appointment: null });
+
+  useEffect(() => {
+    loadUser();
+  }, []);
+
+  const loadUser = async () => {
+    try {
+      const currentUser = await base44.auth.me();
+      setUser(currentUser);
+      
+      const barbershops = await base44.entities.Barbershop.filter({ owner_id: currentUser.id });
+      if (barbershops.length > 0) {
+        setBarbershop(barbershops[0]);
+      }
+    } catch (error) {
+      base44.auth.redirectToLogin();
+    }
+  };
+
+  const { data: appointments = [], isLoading } = useQuery({
+    queryKey: ["calendarAppointments", barbershop?.id, format(selectedDate, "yyyy-MM-dd")],
+    queryFn: () => base44.entities.Appointment.filter({ 
+      barbershop_id: barbershop.id,
+      date: format(selectedDate, "yyyy-MM-dd")
+    }),
+    enabled: !!barbershop?.id,
+  });
+
+  const { data: barbers = [] } = useQuery({
+    queryKey: ["calendarBarbers", barbershop?.id],
+    queryFn: () => base44.entities.Barber.filter({ barbershop_id: barbershop.id }),
+    enabled: !!barbershop?.id,
+  });
+
+  const updateMutation = useMutation({
+    mutationFn: async ({ id, data }) => {
+      await base44.entities.Appointment.update(id, data);
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries(["calendarAppointments"]);
+      toast.success("Agendamento atualizado!");
+      setActionDialog({ open: false, type: null, appointment: null });
+    },
+    onError: () => {
+      toast.error("Erro ao atualizar agendamento");
+    },
+  });
+
+  const handleAction = (type, appointment) => {
+    setActionDialog({ open: true, type, appointment });
+  };
+
+  const confirmAction = () => {
+    const { type, appointment } = actionDialog;
+    let data = {};
+
+    switch (type) {
+      case "confirm":
+        data = { status: "confirmed" };
+        break;
+      case "complete":
+        data = { status: "completed" };
+        break;
+      case "cancel":
+        data = { status: "cancelled", cancelled_at: new Date().toISOString() };
+        break;
+      case "no_show":
+        data = { status: "no_show" };
+        break;
+    }
+
+    updateMutation.mutate({ id: appointment.id, data });
+  };
+
+  const filteredAppointments = appointments.filter(apt => 
+    selectedBarber === "all" || apt.barber_id === selectedBarber
+  );
+
+  const getBarber = (id) => barbers.find(b => b.id === id);
+
+  // Group appointments by time
+  const timeSlots = [];
+  for (let hour = 8; hour < 21; hour++) {
+    for (let minute = 0; minute < 60; minute += 30) {
+      timeSlots.push(`${hour.toString().padStart(2, "0")}:${minute.toString().padStart(2, "0")}`);
+    }
+  }
+
+  const getAppointmentsForSlot = (time) => {
+    return filteredAppointments.filter(apt => apt.time === time);
+  };
+
+  const dialogTitles = {
+    confirm: "Confirmar Agendamento",
+    complete: "Marcar como Concluído",
+    cancel: "Cancelar Agendamento",
+    no_show: "Marcar como Não Compareceu"
+  };
+
+  const dialogDescriptions = {
+    confirm: "Deseja confirmar este agendamento?",
+    complete: "Deseja marcar este agendamento como concluído?",
+    cancel: "Tem certeza que deseja cancelar este agendamento?",
+    no_show: "Marcar que o cliente não compareceu?"
+  };
+
+  if (!barbershop) {
+    return (
+      <div className="min-h-screen bg-[#FAFAFA] flex items-center justify-center">
+        <Loader2 className="w-8 h-8 animate-spin text-[#C9A227]" />
+      </div>
+    );
+  }
+
+  return (
+    <div className="min-h-screen bg-[#FAFAFA]">
+      {/* Header */}
+      <div className="bg-white border-b sticky top-16 z-40">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4">
+          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+            <div className="flex items-center gap-4">
+              <Button
+                variant="outline"
+                size="icon"
+                onClick={() => setSelectedDate(addDays(selectedDate, -1))}
+              >
+                <ChevronLeft className="w-4 h-4" />
+              </Button>
+              <div className="text-center">
+                <h1 className="text-xl font-bold text-[#0A0A0B]">
+                  {format(selectedDate, "EEEE", { locale: ptBR })}
+                </h1>
+                <p className="text-sm text-gray-500">
+                  {format(selectedDate, "d 'de' MMMM 'de' yyyy", { locale: ptBR })}
+                </p>
+              </div>
+              <Button
+                variant="outline"
+                size="icon"
+                onClick={() => setSelectedDate(addDays(selectedDate, 1))}
+              >
+                <ChevronRight className="w-4 h-4" />
+              </Button>
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => setSelectedDate(new Date())}
+                className="text-[#C9A227]"
+              >
+                Hoje
+              </Button>
+            </div>
+
+            <div className="flex items-center gap-3">
+              <Select value={selectedBarber} onValueChange={setSelectedBarber}>
+                <SelectTrigger className="w-48">
+                  <Filter className="w-4 h-4 mr-2" />
+                  <SelectValue placeholder="Filtrar barbeiro" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">Todos os barbeiros</SelectItem>
+                  {barbers.map((barber) => (
+                    <SelectItem key={barber.id} value={barber.id}>
+                      {barber.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6">
+        <div className="grid lg:grid-cols-4 gap-6">
+          {/* Calendar Sidebar */}
+          <div className="lg:col-span-1">
+            <Card className="p-4 border-0 shadow-sm sticky top-40">
+              <Calendar
+                mode="single"
+                selected={selectedDate}
+                onSelect={(date) => date && setSelectedDate(date)}
+                locale={ptBR}
+                className="rounded-md"
+              />
+
+              {/* Legend */}
+              <div className="mt-4 pt-4 border-t space-y-2">
+                <p className="text-sm font-medium text-gray-700">Legenda</p>
+                {[
+                  { status: "pending", label: "Pendente" },
+                  { status: "confirmed", label: "Confirmado" },
+                  { status: "completed", label: "Concluído" },
+                  { status: "cancelled", label: "Cancelado" },
+                ].map((item) => (
+                  <div key={item.status} className="flex items-center gap-2 text-sm">
+                    <div className={`w-3 h-3 rounded-full border ${statusColors[item.status]}`} />
+                    <span className="text-gray-600">{item.label}</span>
+                  </div>
+                ))}
+              </div>
+            </Card>
+          </div>
+
+          {/* Appointments List */}
+          <div className="lg:col-span-3">
+            <Card className="border-0 shadow-sm overflow-hidden">
+              <div className="divide-y">
+                {timeSlots.map((time) => {
+                  const slotAppointments = getAppointmentsForSlot(time);
+                  
+                  return (
+                    <div key={time} className="flex">
+                      <div className="w-20 flex-shrink-0 py-4 px-3 bg-gray-50 border-r text-sm font-medium text-gray-600">
+                        {time}
+                      </div>
+                      <div className="flex-1 p-2 min-h-[60px]">
+                        {slotAppointments.length > 0 ? (
+                          <div className="space-y-2">
+                            {slotAppointments.map((apt) => {
+                              const barber = getBarber(apt.barber_id);
+                              return (
+                                <div
+                                  key={apt.id}
+                                  className={`p-3 rounded-lg border ${statusColors[apt.status]} cursor-pointer hover:shadow-sm transition-shadow`}
+                                  onClick={() => {}}
+                                >
+                                  <div className="flex items-start justify-between">
+                                    <div>
+                                      <p className="font-medium text-sm">{apt.client_name}</p>
+                                      <p className="text-xs text-gray-600">{apt.service_name}</p>
+                                      <div className="flex items-center gap-2 mt-1">
+                                        <Badge variant="secondary" className="text-xs">
+                                          <User className="w-3 h-3 mr-1" />
+                                          {barber?.name || "Barbeiro"}
+                                        </Badge>
+                                        <Badge variant="secondary" className="text-xs">
+                                          <Clock className="w-3 h-3 mr-1" />
+                                          {apt.service_duration}min
+                                        </Badge>
+                                      </div>
+                                    </div>
+                                    <div className="flex gap-1">
+                                      {apt.status === "pending" && (
+                                        <Button
+                                          size="icon"
+                                          variant="ghost"
+                                          className="h-7 w-7 text-green-600 hover:bg-green-100"
+                                          onClick={(e) => {
+                                            e.stopPropagation();
+                                            handleAction("confirm", apt);
+                                          }}
+                                        >
+                                          <CheckCircle className="w-4 h-4" />
+                                        </Button>
+                                      )}
+                                      {apt.status === "confirmed" && (
+                                        <Button
+                                          size="icon"
+                                          variant="ghost"
+                                          className="h-7 w-7 text-blue-600 hover:bg-blue-100"
+                                          onClick={(e) => {
+                                            e.stopPropagation();
+                                            handleAction("complete", apt);
+                                          }}
+                                        >
+                                          <CheckCircle className="w-4 h-4" />
+                                        </Button>
+                                      )}
+                                      {(apt.status === "pending" || apt.status === "confirmed") && (
+                                        <Button
+                                          size="icon"
+                                          variant="ghost"
+                                          className="h-7 w-7 text-red-600 hover:bg-red-100"
+                                          onClick={(e) => {
+                                            e.stopPropagation();
+                                            handleAction("cancel", apt);
+                                          }}
+                                        >
+                                          <X className="w-4 h-4" />
+                                        </Button>
+                                      )}
+                                    </div>
+                                  </div>
+                                </div>
+                              );
+                            })}
+                          </div>
+                        ) : null}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </Card>
+          </div>
+        </div>
+      </div>
+
+      {/* Action Dialog */}
+      <AlertDialog open={actionDialog.open} onOpenChange={(open) => !open && setActionDialog({ open: false, type: null, appointment: null })}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>{dialogTitles[actionDialog.type]}</AlertDialogTitle>
+            <AlertDialogDescription>
+              {dialogDescriptions[actionDialog.type]}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancelar</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={confirmAction}
+              className={actionDialog.type === "cancel" ? "bg-red-600 hover:bg-red-700" : "bg-[#C9A227] hover:bg-[#E8D48A] text-[#0A0A0B]"}
+            >
+              {updateMutation.isPending && <Loader2 className="w-4 h-4 animate-spin mr-2" />}
+              Confirmar
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </div>
+  );
+}

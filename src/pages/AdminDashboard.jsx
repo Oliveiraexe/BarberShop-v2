@@ -1,0 +1,317 @@
+import React, { useState, useEffect } from "react";
+import { base44 } from "@/api/base44Client";
+import { Link } from "react-router-dom";
+import { createPageUrl } from "@/utils";
+import { useQuery } from "@tanstack/react-query";
+import {
+  Calendar,
+  DollarSign,
+  Users,
+  TrendingUp,
+  Scissors,
+  Clock,
+  Star,
+  ChevronRight,
+  AlertCircle,
+  CheckCircle
+} from "lucide-react";
+import { Card } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
+import { Skeleton } from "@/components/ui/skeleton";
+import StatCard from "@/components/ui/StatCard";
+import AppointmentCard from "@/components/ui/AppointmentCard";
+import { format, startOfMonth, endOfMonth, startOfToday, isToday, parseISO } from "date-fns";
+import { ptBR } from "date-fns/locale";
+
+export default function AdminDashboard() {
+  const [user, setUser] = useState(null);
+  const [barbershop, setBarbershop] = useState(null);
+
+  useEffect(() => {
+    loadUser();
+  }, []);
+
+  const loadUser = async () => {
+    try {
+      const currentUser = await base44.auth.me();
+      setUser(currentUser);
+      
+      const barbershops = await base44.entities.Barbershop.filter({ owner_id: currentUser.id });
+      if (barbershops.length > 0) {
+        setBarbershop(barbershops[0]);
+      }
+    } catch (error) {
+      base44.auth.redirectToLogin();
+    }
+  };
+
+  const { data: appointments = [], isLoading: loadingAppointments } = useQuery({
+    queryKey: ["adminAppointments", barbershop?.id],
+    queryFn: () => base44.entities.Appointment.filter({ barbershop_id: barbershop.id }, "-date"),
+    enabled: !!barbershop?.id,
+  });
+
+  const { data: barbers = [] } = useQuery({
+    queryKey: ["adminBarbers", barbershop?.id],
+    queryFn: () => base44.entities.Barber.filter({ barbershop_id: barbershop.id }),
+    enabled: !!barbershop?.id,
+  });
+
+  const { data: services = [] } = useQuery({
+    queryKey: ["adminServices", barbershop?.id],
+    queryFn: () => base44.entities.Service.filter({ barbershop_id: barbershop.id }),
+    enabled: !!barbershop?.id,
+  });
+
+  // Calculate stats
+  const todayAppointments = appointments.filter(apt => 
+    apt.date === format(new Date(), "yyyy-MM-dd") &&
+    (apt.status === "pending" || apt.status === "confirmed")
+  );
+
+  const monthAppointments = appointments.filter(apt => {
+    const aptDate = parseISO(apt.date);
+    return aptDate >= startOfMonth(new Date()) && 
+           aptDate <= endOfMonth(new Date()) &&
+           apt.status !== "cancelled";
+  });
+
+  const monthRevenue = monthAppointments
+    .filter(apt => apt.status === "completed")
+    .reduce((sum, apt) => sum + (apt.service_price || 0), 0);
+
+  const pendingAppointments = appointments.filter(apt => apt.status === "pending");
+
+  const getBarber = (id) => barbers.find(b => b.id === id);
+
+  if (!barbershop) {
+    return (
+      <div className="min-h-screen bg-[#FAFAFA] p-8">
+        <div className="max-w-6xl mx-auto">
+          <Skeleton className="h-8 w-64 mb-4" />
+          <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            {[1, 2, 3, 4].map((i) => (
+              <Skeleton key={i} className="h-32 rounded-xl" />
+            ))}
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="min-h-screen bg-[#FAFAFA]">
+      {/* Header */}
+      <div className="bg-white border-b">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6">
+          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+            <div>
+              <h1 className="text-2xl font-bold text-[#0A0A0B]">Dashboard</h1>
+              <p className="text-gray-500 mt-1">
+                {format(new Date(), "EEEE, d 'de' MMMM 'de' yyyy", { locale: ptBR })}
+              </p>
+            </div>
+            <div className="flex items-center gap-3">
+              {barbershop.subscription_status === "trial" && (
+                <Badge variant="outline" className="border-[#C9A227] text-[#C9A227]">
+                  <AlertCircle className="w-3 h-3 mr-1" />
+                  Período de Teste
+                </Badge>
+              )}
+              <Link to={createPageUrl("AdminCalendar")}>
+                <Button className="bg-[#C9A227] hover:bg-[#E8D48A] text-[#0A0A0B]">
+                  <Calendar className="w-4 h-4 mr-2" />
+                  Ver Agenda
+                </Button>
+              </Link>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+        {/* Stats */}
+        <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
+          <StatCard
+            title="Agendamentos Hoje"
+            value={todayAppointments.length}
+            icon={Calendar}
+          />
+          <StatCard
+            title="Faturamento do Mês"
+            value={`R$ ${monthRevenue.toFixed(2)}`}
+            icon={DollarSign}
+            trend={12}
+            trendLabel="vs mês anterior"
+          />
+          <StatCard
+            title="Total de Clientes"
+            value={new Set(appointments.map(a => a.client_id)).size}
+            icon={Users}
+          />
+          <StatCard
+            title="Avaliação Média"
+            value={barbershop.rating?.toFixed(1) || "N/A"}
+            icon={Star}
+          />
+        </div>
+
+        <div className="grid lg:grid-cols-3 gap-8">
+          {/* Today's Appointments */}
+          <div className="lg:col-span-2 space-y-6">
+            <Card className="p-6 border-0 shadow-sm">
+              <div className="flex items-center justify-between mb-6">
+                <h2 className="text-lg font-semibold">Agendamentos de Hoje</h2>
+                <Link to={createPageUrl("AdminCalendar")}>
+                  <Button variant="ghost" size="sm" className="text-[#C9A227]">
+                    Ver todos
+                    <ChevronRight className="w-4 h-4 ml-1" />
+                  </Button>
+                </Link>
+              </div>
+
+              {loadingAppointments ? (
+                <div className="space-y-4">
+                  {[1, 2, 3].map((i) => (
+                    <Skeleton key={i} className="h-24 w-full rounded-xl" />
+                  ))}
+                </div>
+              ) : todayAppointments.length > 0 ? (
+                <div className="space-y-4">
+                  {todayAppointments.slice(0, 5).map((appointment) => (
+                    <AppointmentCard
+                      key={appointment.id}
+                      appointment={appointment}
+                      barber={getBarber(appointment.barber_id)}
+                      isAdmin
+                      showActions={false}
+                    />
+                  ))}
+                </div>
+              ) : (
+                <div className="text-center py-12 text-gray-500">
+                  <Calendar className="w-12 h-12 mx-auto mb-3 text-gray-300" />
+                  <p>Nenhum agendamento para hoje</p>
+                </div>
+              )}
+            </Card>
+
+            {/* Pending Approvals */}
+            {pendingAppointments.length > 0 && (
+              <Card className="p-6 border-0 shadow-sm border-l-4 border-l-[#C9A227]">
+                <div className="flex items-center gap-2 mb-4">
+                  <AlertCircle className="w-5 h-5 text-[#C9A227]" />
+                  <h2 className="text-lg font-semibold">Aguardando Confirmação</h2>
+                  <Badge className="bg-[#C9A227] text-[#0A0A0B]">
+                    {pendingAppointments.length}
+                  </Badge>
+                </div>
+                <div className="space-y-3">
+                  {pendingAppointments.slice(0, 3).map((apt) => (
+                    <div key={apt.id} className="flex items-center justify-between p-3 bg-gray-50 rounded-lg">
+                      <div>
+                        <p className="font-medium">{apt.client_name}</p>
+                        <p className="text-sm text-gray-500">
+                          {apt.service_name} • {format(parseISO(apt.date), "dd/MM")} às {apt.time}
+                        </p>
+                      </div>
+                      <Link to={createPageUrl("AdminCalendar")}>
+                        <Button size="sm" className="bg-[#C9A227] hover:bg-[#E8D48A] text-[#0A0A0B]">
+                          Confirmar
+                        </Button>
+                      </Link>
+                    </div>
+                  ))}
+                </div>
+              </Card>
+            )}
+          </div>
+
+          {/* Sidebar */}
+          <div className="space-y-6">
+            {/* Quick Stats */}
+            <Card className="p-6 border-0 shadow-sm">
+              <h2 className="text-lg font-semibold mb-4">Resumo</h2>
+              <div className="space-y-4">
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-3">
+                    <div className="w-10 h-10 rounded-lg bg-blue-100 flex items-center justify-center">
+                      <Users className="w-5 h-5 text-blue-600" />
+                    </div>
+                    <span className="text-gray-600">Barbeiros</span>
+                  </div>
+                  <span className="font-semibold">{barbers.length}</span>
+                </div>
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-3">
+                    <div className="w-10 h-10 rounded-lg bg-purple-100 flex items-center justify-center">
+                      <Scissors className="w-5 h-5 text-purple-600" />
+                    </div>
+                    <span className="text-gray-600">Serviços</span>
+                  </div>
+                  <span className="font-semibold">{services.length}</span>
+                </div>
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-3">
+                    <div className="w-10 h-10 rounded-lg bg-green-100 flex items-center justify-center">
+                      <CheckCircle className="w-5 h-5 text-green-600" />
+                    </div>
+                    <span className="text-gray-600">Este mês</span>
+                  </div>
+                  <span className="font-semibold">{monthAppointments.length} agend.</span>
+                </div>
+              </div>
+            </Card>
+
+            {/* Quick Actions */}
+            <Card className="p-6 border-0 shadow-sm">
+              <h2 className="text-lg font-semibold mb-4">Ações Rápidas</h2>
+              <div className="space-y-2">
+                <Link to={createPageUrl("AdminBarbers")} className="block">
+                  <Button variant="outline" className="w-full justify-start">
+                    <Users className="w-4 h-4 mr-2" />
+                    Gerenciar Barbeiros
+                  </Button>
+                </Link>
+                <Link to={createPageUrl("AdminServices")} className="block">
+                  <Button variant="outline" className="w-full justify-start">
+                    <Scissors className="w-4 h-4 mr-2" />
+                    Gerenciar Serviços
+                  </Button>
+                </Link>
+                <Link to={createPageUrl("AdminBlockedTimes")} className="block">
+                  <Button variant="outline" className="w-full justify-start">
+                    <Clock className="w-4 h-4 mr-2" />
+                    Bloquear Horários
+                  </Button>
+                </Link>
+                <Link to={createPageUrl("AdminSettings")} className="block">
+                  <Button variant="outline" className="w-full justify-start">
+                    <TrendingUp className="w-4 h-4 mr-2" />
+                    Configurações
+                  </Button>
+                </Link>
+              </div>
+            </Card>
+
+            {/* Subscription Banner */}
+            {barbershop.subscription_plan === "free" && (
+              <Card className="p-6 border-0 shadow-sm bg-gradient-to-br from-[#0A0A0B] to-[#1A1A1B] text-white">
+                <h3 className="font-semibold mb-2">Upgrade para Pro</h3>
+                <p className="text-sm text-gray-400 mb-4">
+                  Desbloqueie recursos avançados e aumente suas vendas
+                </p>
+                <Link to={createPageUrl("AdminSubscription")}>
+                  <Button className="w-full bg-[#C9A227] hover:bg-[#E8D48A] text-[#0A0A0B]">
+                    Ver Planos
+                  </Button>
+                </Link>
+              </Card>
+            )}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
