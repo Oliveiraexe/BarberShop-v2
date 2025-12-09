@@ -77,6 +77,20 @@ export default function Booking() {
     enabled: !!barbershopId,
   });
 
+  const { data: packages = [] } = useQuery({
+    queryKey: ["packages", barbershopId],
+    queryFn: () => base44.entities.ServicePackage.filter({ barbershop_id: barbershopId, is_active: true }),
+    enabled: !!barbershopId,
+  });
+
+  const allServices = [...services, ...packages.map(pkg => ({
+    ...pkg,
+    price: pkg.package_price,
+    duration: pkg.total_duration,
+    isPackage: true,
+    category: 'combo'
+  }))];
+
   const { data: barbers = [] } = useQuery({
     queryKey: ["barbers", barbershopId],
     queryFn: () => base44.entities.Barber.filter({ barbershop_id: barbershopId, is_active: true }),
@@ -272,7 +286,7 @@ export default function Booking() {
               <p className="text-gray-500 mt-1">Selecione o serviço que deseja agendar</p>
             </div>
             <div className="space-y-4">
-              {services.map((service) => (
+              {allServices.map((service) => (
                 <ServiceCard
                   key={service.id}
                   service={service}

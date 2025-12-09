@@ -50,6 +50,20 @@ export default function BarbershopDetails() {
     enabled: !!barbershopId,
   });
 
+  const { data: packages = [] } = useQuery({
+    queryKey: ["packages", barbershopId],
+    queryFn: () => base44.entities.ServicePackage.filter({ barbershop_id: barbershopId, is_active: true }),
+    enabled: !!barbershopId,
+  });
+
+  const allServices = [...services, ...packages.map(pkg => ({
+    ...pkg,
+    price: pkg.package_price,
+    duration: pkg.total_duration,
+    isPackage: true,
+    category: 'combo'
+  }))];
+
   const { data: reviews = [] } = useQuery({
     queryKey: ["reviews", barbershopId],
     queryFn: () => base44.entities.Review.filter({ barbershop_id: barbershopId }, "-created_date", 10),
@@ -168,9 +182,9 @@ export default function BarbershopDetails() {
                       <Skeleton key={i} className="h-24 w-full rounded-xl" />
                     ))}
                   </div>
-                ) : services.length > 0 ? (
+                ) : allServices.length > 0 ? (
                   <div className="space-y-4">
-                    {services.map((service) => (
+                    {allServices.map((service) => (
                       <ServiceCard key={service.id} service={service} />
                     ))}
                   </div>
