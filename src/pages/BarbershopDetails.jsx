@@ -322,6 +322,47 @@ export default function BarbershopDetails() {
           </div>
         </div>
       </div>
+
+      {/* Loyalty Program CTA */}
+      <LoyaltyProgramBanner barbershopId={barbershopId} />
+    </div>
+  );
+}
+
+// Loyalty Program Banner Component
+function LoyaltyProgramBanner({ barbershopId }) {
+  const { data: program } = useQuery({
+    queryKey: ["loyaltyProgramBanner", barbershopId],
+    queryFn: async () => {
+      const programs = await base44.entities.LoyaltyProgram.filter({ 
+        barbershop_id: barbershopId,
+        enabled: true
+      });
+      return programs.length > 0 ? programs[0] : null;
+    },
+    enabled: !!barbershopId,
+  });
+
+  if (!program) return null;
+
+  return (
+    <div className="bg-gradient-to-br from-[#C9A227] to-[#E8D48A] py-12">
+      <div className="max-w-4xl mx-auto px-4 text-center">
+        <div className="w-16 h-16 rounded-2xl bg-white/20 backdrop-blur flex items-center justify-center mx-auto mb-4">
+          <Star className="w-8 h-8 text-white" />
+        </div>
+        <h3 className="text-2xl font-bold text-[#0A0A0B] mb-2">
+          {program.program_name}
+        </h3>
+        <p className="text-[#0A0A0B]/80 mb-6">
+          Ganhe pontos a cada serviço e troque por recompensas incríveis!
+        </p>
+        <Link to={createPageUrl(`LoyaltyRewards?barbershopId=${barbershopId}`)}>
+          <Button size="lg" className="bg-[#0A0A0B] hover:bg-[#1A1A1B] text-white">
+            Ver Recompensas
+          </Button>
+        </Link>
+      </div>
     </div>
   );
 }
