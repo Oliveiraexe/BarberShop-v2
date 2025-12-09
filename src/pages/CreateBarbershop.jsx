@@ -1,0 +1,350 @@
+import React, { useState, useEffect } from "react";
+import { base44 } from "@/api/base44Client";
+import { useNavigate } from "react-router-dom";
+import { createPageUrl } from "@/utils";
+import {
+  Scissors,
+  Building2,
+  MapPin,
+  Phone,
+  Mail,
+  Camera,
+  Loader2,
+  CheckCircle,
+  ArrowRight
+} from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
+import { Card } from "@/components/ui/card";
+import { toast } from "sonner";
+
+export default function CreateBarbershop() {
+  const navigate = useNavigate();
+  const [user, setUser] = useState(null);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [formData, setFormData] = useState({
+    name: "",
+    description: "",
+    phone: "",
+    email: "",
+    address: "",
+    city: "",
+    state: "",
+    zip_code: "",
+    logo_url: "",
+    cover_url: ""
+  });
+
+  useEffect(() => {
+    loadUser();
+  }, []);
+
+  const loadUser = async () => {
+    try {
+      const currentUser = await base44.auth.me();
+      setUser(currentUser);
+      setFormData(prev => ({ ...prev, email: currentUser.email }));
+    } catch (error) {
+      base44.auth.redirectToLogin(window.location.href);
+    }
+  };
+
+  const handleImageUpload = async (e, field) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    try {
+      const { file_url } = await base44.integrations.Core.UploadFile({ file });
+      setFormData(prev => ({ ...prev, [field]: file_url }));
+      toast.success("Imagem carregada!");
+    } catch (error) {
+      toast.error("Erro ao carregar imagem");
+    }
+  };
+
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    
+    if (!formData.name) {
+      toast.error("O nome da barbearia é obrigatório");
+      return;
+    }
+
+    setIsSubmitting(true);
+
+    try {
+      const slug = formData.name
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, "-")
+        .replace(/(^-|-$)/g, "");
+
+      const barbershopData = {
+        ...formData,
+        slug,
+        owner_id: user.id,
+        subscription_plan: "free",
+        subscription_status: "trial",
+        is_active: true,
+        rating: 0,
+        total_reviews: 0
+      };
+
+      await base44.entities.Barbershop.create(barbershopData);
+      
+      toast.success("Barbearia criada com sucesso!");
+      navigate(createPageUrl("AdminDashboard"));
+    } catch (error) {
+      toast.error("Erro ao criar barbearia. Tente novamente.");
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  if (!user) {
+    return (
+      <div className="min-h-screen bg-[#FAFAFA] flex items-center justify-center">
+        <Loader2 className="w-8 h-8 animate-spin text-[#C9A227]" />
+      </div>
+    );
+  }
+
+  return (
+    <div className="min-h-screen bg-[#FAFAFA]">
+      {/* Header */}
+      <div className="bg-[#0A0A0B] py-12">
+        <div className="max-w-3xl mx-auto px-4 text-center">
+          <div className="w-16 h-16 rounded-2xl bg-gradient-to-br from-[#C9A227] to-[#E8D48A] flex items-center justify-center mx-auto mb-4">
+            <Scissors className="w-8 h-8 text-[#0A0A0B]" />
+          </div>
+          <h1 className="text-2xl sm:text-3xl font-bold text-white">
+            Cadastre sua Barbearia
+          </h1>
+          <p className="text-gray-400 mt-2">
+            Comece a receber agendamentos online hoje mesmo
+          </p>
+        </div>
+      </div>
+
+      <div className="max-w-3xl mx-auto px-4 py-8 -mt-4">
+        <Card className="p-6 sm:p-8 border-0 shadow-lg">
+          <form onSubmit={handleSubmit} className="space-y-8">
+            {/* Images */}
+            <div className="space-y-4">
+              <h2 className="text-lg font-semibold flex items-center gap-2">
+                <Camera className="w-5 h-5 text-[#C9A227]" />
+                Imagens
+              </h2>
+              
+              <div className="grid sm:grid-cols-2 gap-4">
+                {/* Logo */}
+                <div>
+                  <Label>Logo da Barbearia</Label>
+                  <div className="mt-2 relative">
+                    <div className="w-full h-32 rounded-xl border-2 border-dashed border-gray-200 flex items-center justify-center overflow-hidden bg-gray-50">
+                      {formData.logo_url ? (
+                        <img src={formData.logo_url} alt="Logo" className="w-full h-full object-cover" />
+                      ) : (
+                        <div className="text-center">
+                          <Camera className="w-8 h-8 text-gray-400 mx-auto" />
+                          <p className="text-sm text-gray-500 mt-1">Clique para enviar</p>
+                        </div>
+                      )}
+                    </div>
+                    <input
+                      type="file"
+                      accept="image/*"
+                      onChange={(e) => handleImageUpload(e, "logo_url")}
+                      className="absolute inset-0 opacity-0 cursor-pointer"
+                    />
+                  </div>
+                </div>
+
+                {/* Cover */}
+                <div>
+                  <Label>Foto de Capa</Label>
+                  <div className="mt-2 relative">
+                    <div className="w-full h-32 rounded-xl border-2 border-dashed border-gray-200 flex items-center justify-center overflow-hidden bg-gray-50">
+                      {formData.cover_url ? (
+                        <img src={formData.cover_url} alt="Capa" className="w-full h-full object-cover" />
+                      ) : (
+                        <div className="text-center">
+                          <Camera className="w-8 h-8 text-gray-400 mx-auto" />
+                          <p className="text-sm text-gray-500 mt-1">Clique para enviar</p>
+                        </div>
+                      )}
+                    </div>
+                    <input
+                      type="file"
+                      accept="image/*"
+                      onChange={(e) => handleImageUpload(e, "cover_url")}
+                      className="absolute inset-0 opacity-0 cursor-pointer"
+                    />
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {/* Basic Info */}
+            <div className="space-y-4">
+              <h2 className="text-lg font-semibold flex items-center gap-2">
+                <Building2 className="w-5 h-5 text-[#C9A227]" />
+                Informações Básicas
+              </h2>
+              
+              <div>
+                <Label htmlFor="name">Nome da Barbearia *</Label>
+                <Input
+                  id="name"
+                  value={formData.name}
+                  onChange={(e) => setFormData(prev => ({ ...prev, name: e.target.value }))}
+                  placeholder="Ex: Barbearia Premium"
+                  className="mt-1"
+                />
+              </div>
+
+              <div>
+                <Label htmlFor="description">Descrição</Label>
+                <Textarea
+                  id="description"
+                  value={formData.description}
+                  onChange={(e) => setFormData(prev => ({ ...prev, description: e.target.value }))}
+                  placeholder="Conte um pouco sobre sua barbearia..."
+                  rows={3}
+                  className="mt-1"
+                />
+              </div>
+
+              <div className="grid sm:grid-cols-2 gap-4">
+                <div>
+                  <Label htmlFor="phone">Telefone</Label>
+                  <div className="relative mt-1">
+                    <Phone className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-gray-400" />
+                    <Input
+                      id="phone"
+                      value={formData.phone}
+                      onChange={(e) => setFormData(prev => ({ ...prev, phone: e.target.value }))}
+                      placeholder="(00) 00000-0000"
+                      className="pl-10"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <Label htmlFor="email">E-mail</Label>
+                  <div className="relative mt-1">
+                    <Mail className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-gray-400" />
+                    <Input
+                      id="email"
+                      type="email"
+                      value={formData.email}
+                      onChange={(e) => setFormData(prev => ({ ...prev, email: e.target.value }))}
+                      placeholder="contato@barbearia.com"
+                      className="pl-10"
+                    />
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {/* Address */}
+            <div className="space-y-4">
+              <h2 className="text-lg font-semibold flex items-center gap-2">
+                <MapPin className="w-5 h-5 text-[#C9A227]" />
+                Endereço
+              </h2>
+
+              <div>
+                <Label htmlFor="address">Endereço Completo</Label>
+                <Input
+                  id="address"
+                  value={formData.address}
+                  onChange={(e) => setFormData(prev => ({ ...prev, address: e.target.value }))}
+                  placeholder="Rua, número, bairro"
+                  className="mt-1"
+                />
+              </div>
+
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-4">
+                <div className="col-span-2 sm:col-span-1">
+                  <Label htmlFor="city">Cidade</Label>
+                  <Input
+                    id="city"
+                    value={formData.city}
+                    onChange={(e) => setFormData(prev => ({ ...prev, city: e.target.value }))}
+                    placeholder="São Paulo"
+                    className="mt-1"
+                  />
+                </div>
+
+                <div>
+                  <Label htmlFor="state">Estado</Label>
+                  <Input
+                    id="state"
+                    value={formData.state}
+                    onChange={(e) => setFormData(prev => ({ ...prev, state: e.target.value }))}
+                    placeholder="SP"
+                    className="mt-1"
+                  />
+                </div>
+
+                <div>
+                  <Label htmlFor="zip_code">CEP</Label>
+                  <Input
+                    id="zip_code"
+                    value={formData.zip_code}
+                    onChange={(e) => setFormData(prev => ({ ...prev, zip_code: e.target.value }))}
+                    placeholder="00000-000"
+                    className="mt-1"
+                  />
+                </div>
+              </div>
+            </div>
+
+            {/* Features */}
+            <div className="bg-[#C9A227]/10 rounded-xl p-4">
+              <h3 className="font-semibold text-[#0A0A0B] mb-3">
+                Você terá acesso a:
+              </h3>
+              <div className="grid sm:grid-cols-2 gap-2">
+                {[
+                  "Agenda online 24h",
+                  "Gestão de barbeiros",
+                  "Controle de serviços",
+                  "Dashboard com métricas",
+                  "Notificações automáticas",
+                  "Avaliações de clientes"
+                ].map((feature) => (
+                  <div key={feature} className="flex items-center gap-2 text-sm">
+                    <CheckCircle className="w-4 h-4 text-[#C9A227]" />
+                    <span>{feature}</span>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            {/* Submit */}
+            <Button
+              type="submit"
+              disabled={isSubmitting}
+              className="w-full h-12 bg-[#C9A227] hover:bg-[#E8D48A] text-[#0A0A0B] font-semibold text-lg"
+            >
+              {isSubmitting ? (
+                <>
+                  <Loader2 className="w-5 h-5 animate-spin mr-2" />
+                  Criando...
+                </>
+              ) : (
+                <>
+                  Criar Minha Barbearia
+                  <ArrowRight className="w-5 h-5 ml-2" />
+                </>
+              )}
+            </Button>
+          </form>
+        </Card>
+      </div>
+    </div>
+  );
+}
