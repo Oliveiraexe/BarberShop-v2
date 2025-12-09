@@ -7,6 +7,9 @@ import CreateBarbershop from './pages/CreateBarbershop';
 import AdminDashboard from './pages/AdminDashboard';
 import AdminCalendar from './pages/AdminCalendar';
 import AdminBarbers from './pages/AdminBarbers';
+import AdminServices from './pages/AdminServices';
+import AdminBlockedTimes from './pages/AdminBlockedTimes';
+import AdminSubscription from './pages/AdminSubscription';
 import __Layout from './Layout.jsx';
 
 
@@ -20,6 +23,9 @@ export const PAGES = {
     "AdminDashboard": AdminDashboard,
     "AdminCalendar": AdminCalendar,
     "AdminBarbers": AdminBarbers,
+    "AdminServices": AdminServices,
+    "AdminBlockedTimes": AdminBlockedTimes,
+    "AdminSubscription": AdminSubscription,
 }
 
 export const pagesConfig = {
