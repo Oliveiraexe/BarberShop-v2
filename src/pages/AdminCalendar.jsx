@@ -90,6 +90,14 @@ export default function AdminCalendar() {
   const updateMutation = useMutation({
     mutationFn: async ({ id, data }) => {
       await base44.entities.Appointment.update(id, data);
+      
+      // If completing appointment, award loyalty points
+      if (data.status === "completed") {
+        const appointment = appointments.find(a => a.id === id);
+        if (appointment) {
+          await awardLoyaltyPoints(appointment);
+        }
+      }
     },
     onSuccess: () => {
       queryClient.invalidateQueries(["calendarAppointments"]);
@@ -100,6 +108,77 @@ export default function AdminCalendar() {
       toast.error("Erro ao atualizar agendamento");
     },
   });
+
+  const awardLoyaltyPoints = async (appointment) => {
+    try {
+      // Check if loyalty program is enabled
+      const programs = await base44.entities.LoyaltyProgram.filter({ 
+        barbershop_id: barbershop.id,
+        enabled: true
+      });
+      
+      if (programs.length === 0) return;
+      
+      const program = programs[0];
+      
+      // Get or create customer loyalty record
+      let customerLoyalty = await base44.entities.CustomerLoyalty.filter({
+        barbershop_id: barbershop.id,
+        client_id: appointment.client_id
+      });
+      
+      const isFirstAppointment = customerLoyalty.length === 0;
+      
+      // Calculate points
+      let pointsEarned = program.points_per_service || 10;
+      if (program.points_per_real) {
+        pointsEarned += Math.floor((appointment.service_price || 0) * program.points_per_real);
+      }
+      
+      // Add welcome bonus for first appointment
+      if (isFirstAppointment && program.welcome_bonus > 0) {
+        pointsEarned += program.welcome_bonus;
+      }
+      
+      if (customerLoyalty.length === 0) {
+        // Create new customer loyalty record
+        customerLoyalty = await base44.entities.CustomerLoyalty.create({
+          barbershop_id: barbershop.id,
+          client_id: appointment.client_id,
+          client_name: appointment.client_name,
+          client_email: appointment.client_email || "",
+          points_balance: pointsEarned,
+          total_points_earned: pointsEarned,
+          total_points_redeemed: 0,
+          appointments_count: 1,
+          tier: "bronze"
+        });
+      } else {
+        // Update existing record
+        const current = customerLoyalty[0];
+        await base44.entities.CustomerLoyalty.update(current.id, {
+          points_balance: (current.points_balance || 0) + pointsEarned,
+          total_points_earned: (current.total_points_earned || 0) + pointsEarned,
+          appointments_count: (current.appointments_count || 0) + 1
+        });
+      }
+      
+      // Create transaction record
+      await base44.entities.LoyaltyTransaction.create({
+        barbershop_id: barbershop.id,
+        client_id: appointment.client_id,
+        appointment_id: appointment.id,
+        points: pointsEarned,
+        type: "earned",
+        description: `Agendamento concluído: ${appointment.service_name}${isFirstAppointment ? " + Bônus de boas-vindas" : ""}`,
+        balance_after: (customerLoyalty.length > 0 ? customerLoyalty[0].points_balance : 0) + pointsEarned
+      });
+      
+      toast.success(`Cliente ganhou ${pointsEarned} pontos! 🎉`, { duration: 3000 });
+    } catch (error) {
+      console.error("Error awarding loyalty points:", error);
+    }
+  };
 
   const handleAction = (type, appointment) => {
     setActionDialog({ open: true, type, appointment });
