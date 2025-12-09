@@ -12,6 +12,7 @@ import AdminBlockedTimes from './pages/AdminBlockedTimes';
 import AdminSubscription from './pages/AdminSubscription';
 import AdminSettings from './pages/AdminSettings';
 import AdminReviews from './pages/AdminReviews';
+import Pricing from './pages/Pricing';
 import __Layout from './Layout.jsx';
 
 
@@ -30,6 +31,7 @@ export const PAGES = {
     "AdminSubscription": AdminSubscription,
     "AdminSettings": AdminSettings,
     "AdminReviews": AdminReviews,
+    "Pricing": Pricing,
 }
 
 export const pagesConfig = {
