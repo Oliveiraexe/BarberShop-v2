@@ -1,7 +1,7 @@
 import React from "react";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-import { Clock, CheckCircle, Scissors } from "lucide-react";
+import { Clock, CheckCircle, Scissors, Package } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 const categoryIcons = {
@@ -14,6 +14,9 @@ const categoryIcons = {
 };
 
 export default function ServiceCard({ service, selected, onClick }) {
+  const isPackage = service.isPackage || false;
+  const savings = isPackage && service.original_price ? service.original_price - service.price : 0;
+
   return (
     <Card 
       className={cn(
@@ -31,19 +34,36 @@ export default function ServiceCard({ service, selected, onClick }) {
       )}
       
       <div className="flex items-start gap-4">
-        <div className="w-12 h-12 rounded-xl bg-gradient-to-br from-[#0A0A0B] to-[#1A1A1B] flex items-center justify-center text-xl">
-          {categoryIcons[service.category] || "💈"}
+        <div className={cn(
+          "w-12 h-12 rounded-xl flex items-center justify-center text-xl",
+          isPackage 
+            ? "bg-gradient-to-br from-[#C9A227] to-[#E8D48A]" 
+            : "bg-gradient-to-br from-[#0A0A0B] to-[#1A1A1B]"
+        )}>
+          {isPackage ? <Package className="w-6 h-6 text-[#0A0A0B]" /> : (categoryIcons[service.category] || "💈")}
         </div>
         
         <div className="flex-1 min-w-0">
           <div className="flex items-start justify-between gap-2">
             <div>
-              <h4 className="font-semibold text-[#0A0A0B]">{service.name}</h4>
+              <div className="flex items-center gap-2">
+                <h4 className="font-semibold text-[#0A0A0B]">{service.name}</h4>
+                {isPackage && (
+                  <Badge className="bg-green-100 text-green-700 border-0 text-xs">
+                    PACOTE
+                  </Badge>
+                )}
+              </div>
               <Badge variant="secondary" className="text-xs mt-1 bg-gray-100">
                 {service.category}
               </Badge>
             </div>
             <div className="text-right">
+              {savings > 0 && (
+                <p className="text-xs text-gray-400 line-through">
+                  R$ {service.original_price?.toFixed(2)}
+                </p>
+              )}
               <p className="text-lg font-bold text-[#C9A227]">
                 R$ {service.price?.toFixed(2)}
               </p>
