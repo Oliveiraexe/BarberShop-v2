@@ -68,6 +68,7 @@ export default function Layout({ children, currentPageName }) {
     { name: "Serviços", icon: Scissors, page: "AdminServices" },
     { name: "Bloqueios", icon: Clock, page: "AdminBlockedTimes" },
     { name: "Fidelidade", icon: Star, page: "AdminLoyalty" },
+    { name: "Pagamentos", icon: CreditCard, page: "AdminPayments" },
     { name: "Avaliações", icon: Star, page: "AdminReviews" },
     { name: "Assinatura", icon: CreditCard, page: "AdminSubscription" },
     { name: "Configurações", icon: Settings, page: "AdminSettings" },
