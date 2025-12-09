@@ -24,6 +24,7 @@ import { ptBR } from "date-fns/locale";
 import ServiceCard from "@/components/ui/ServiceCard";
 import BarberCard from "@/components/ui/BarberCard";
 import TimeSlotPicker from "@/components/ui/TimeSlotPicker";
+import PaymentStep from "@/components/booking/PaymentStep";
 
 const steps = [
   { id: 1, title: "Serviço", icon: Scissors },
@@ -45,6 +46,8 @@ export default function Booking() {
   const [notes, setNotes] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [user, setUser] = useState(null);
+  const [paymentData, setPaymentData] = useState(null);
+  const [showPayment, setShowPayment] = useState(false);
 
   useEffect(() => {
     loadUser();
@@ -100,6 +103,18 @@ export default function Booking() {
     enabled: !!selectedBarber,
   });
 
+  const { data: paymentSettings } = useQuery({
+    queryKey: ["paymentSettings", barbershopId],
+    queryFn: async () => {
+      const result = await base44.entities.PaymentSettings.filter({ 
+        barbershop_id: barbershopId,
+        enabled: true
+      });
+      return result.length > 0 ? result[0] : null;
+    },
+    enabled: !!barbershopId,
+  });
+
   // Generate time slots
   const generateTimeSlots = () => {
     if (!selectedDate || !selectedBarber) return [];
@@ -129,7 +144,17 @@ export default function Booking() {
     return `${endHours.toString().padStart(2, "0")}:${endMinutes.toString().padStart(2, "0")}`;
   };
 
-  const handleSubmit = async () => {
+  const handlePaymentComplete = (payment) => {
+    setPaymentData(payment);
+    handleSubmit(payment);
+  };
+
+  const handlePaymentSkip = (payment) => {
+    setPaymentData(payment);
+    handleSubmit(payment);
+  };
+
+  const handleSubmit = async (payment = null) => {
     if (!user) {
       base44.auth.redirectToLogin(window.location.href);
       return;
@@ -144,6 +169,7 @@ export default function Booking() {
         client_id: user.id,
         client_name: user.full_name || user.email,
         client_phone: user.phone || "",
+        client_email: user.email,
         service_id: selectedService.id,
         service_name: selectedService.name,
         service_price: selectedService.price,
@@ -152,7 +178,8 @@ export default function Booking() {
         time: selectedTime,
         end_time: calculateEndTime(selectedTime, selectedService.duration),
         notes: notes,
-        status: "pending"
+        status: "pending",
+        ...(payment || {})
       };
 
       await base44.entities.Appointment.create(appointmentData);
@@ -324,7 +351,7 @@ export default function Booking() {
         )}
 
         {/* Step 4: Confirmation */}
-        {currentStep === 4 && (
+        {currentStep === 4 && !showPayment && (
           <div className="space-y-6">
             <div>
               <h2 className="text-2xl font-bold text-[#0A0A0B]">Confirmar Agendamento</h2>
@@ -423,6 +450,23 @@ export default function Booking() {
           </div>
         )}
 
+        {/* Payment Step */}
+        {currentStep === 4 && showPayment && paymentSettings && (
+          <div className="space-y-6">
+            <div>
+              <h2 className="text-2xl font-bold text-[#0A0A0B]">Pagamento</h2>
+              <p className="text-gray-500 mt-1">Escolha como deseja pagar</p>
+            </div>
+
+            <PaymentStep
+              paymentSettings={paymentSettings}
+              servicePrice={selectedService?.price || 0}
+              onPaymentComplete={handlePaymentComplete}
+              onSkip={handlePaymentSkip}
+            />
+          </div>
+        )}
+
         {/* Navigation */}
         <div className="flex items-center justify-between mt-8">
           <Button
@@ -444,9 +488,15 @@ export default function Booking() {
               Próximo
               <ChevronRight className="w-4 h-4" />
             </Button>
-          ) : (
+          ) : !showPayment ? (
             <Button
-              onClick={handleSubmit}
+              onClick={() => {
+                if (paymentSettings) {
+                  setShowPayment(true);
+                } else {
+                  handleSubmit();
+                }
+              }}
               disabled={isSubmitting}
               className="bg-[#C9A227] hover:bg-[#E8D48A] text-[#0A0A0B] gap-2"
             >
@@ -457,12 +507,12 @@ export default function Booking() {
                 </>
               ) : (
                 <>
-                  <Check className="w-4 h-4" />
-                  Confirmar Agendamento
+                  {paymentSettings ? "Ir para Pagamento" : "Confirmar Agendamento"}
+                  <ChevronRight className="w-4 h-4" />
                 </>
               )}
             </Button>
-          )}
+          ) : null}
         </div>
       </div>
     </div>
