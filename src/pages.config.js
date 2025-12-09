@@ -14,6 +14,7 @@ import AdminSettings from './pages/AdminSettings';
 import AdminReviews from './pages/AdminReviews';
 import Pricing from './pages/Pricing';
 import AdminLoyalty from './pages/AdminLoyalty';
+import LoyaltyRewards from './pages/LoyaltyRewards';
 import __Layout from './Layout.jsx';
 
 
@@ -34,6 +35,7 @@ export const PAGES = {
     "AdminReviews": AdminReviews,
     "Pricing": Pricing,
     "AdminLoyalty": AdminLoyalty,
+    "LoyaltyRewards": LoyaltyRewards,
 }
 
 export const pagesConfig = {
