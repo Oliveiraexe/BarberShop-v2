@@ -10,6 +10,8 @@ import AdminBarbers from './pages/AdminBarbers';
 import AdminServices from './pages/AdminServices';
 import AdminBlockedTimes from './pages/AdminBlockedTimes';
 import AdminSubscription from './pages/AdminSubscription';
+import AdminSettings from './pages/AdminSettings';
+import AdminReviews from './pages/AdminReviews';
 import __Layout from './Layout.jsx';
 
 
@@ -26,6 +28,8 @@ export const PAGES = {
     "AdminServices": AdminServices,
     "AdminBlockedTimes": AdminBlockedTimes,
     "AdminSubscription": AdminSubscription,
+    "AdminSettings": AdminSettings,
+    "AdminReviews": AdminReviews,
 }
 
 export const pagesConfig = {
