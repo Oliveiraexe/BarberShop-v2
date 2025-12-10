@@ -17,6 +17,8 @@ import AdminLoyalty from './pages/AdminLoyalty';
 import LoyaltyRewards from './pages/LoyaltyRewards';
 import AdminPayments from './pages/AdminPayments';
 import AdminNotifications from './pages/AdminNotifications';
+import AdminVouchers from './pages/AdminVouchers';
+import AdminReports from './pages/AdminReports';
 import __Layout from './Layout.jsx';
 
 
@@ -40,6 +42,8 @@ export const PAGES = {
     "LoyaltyRewards": LoyaltyRewards,
     "AdminPayments": AdminPayments,
     "AdminNotifications": AdminNotifications,
+    "AdminVouchers": AdminVouchers,
+    "AdminReports": AdminReports,
 }
 
 export const pagesConfig = {

@@ -16,8 +16,8 @@ import {
   Clock,
   Star,
   CreditCard,
-  Bell } from
-"lucide-react";
+  Bell
+} from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
@@ -26,8 +26,8 @@ import {
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuSeparator,
-  DropdownMenuTrigger } from
-"@/components/ui/dropdown-menu";
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 
 export default function Layout({ children, currentPageName }) {
   const [user, setUser] = useState(null);
@@ -43,7 +43,7 @@ export default function Layout({ children, currentPageName }) {
     try {
       const currentUser = await base44.auth.me();
       setUser(currentUser);
-
+      
       // Check if user owns a barbershop
       const barbershops = await base44.entities.Barbershop.filter({ owner_id: currentUser.id });
       if (barbershops.length > 0) {
@@ -63,25 +63,27 @@ export default function Layout({ children, currentPageName }) {
 
   // Admin Navigation Items
   const adminNavItems = [
-  { name: "Dashboard", icon: LayoutDashboard, page: "AdminDashboard" },
-  { name: "Agenda", icon: Calendar, page: "AdminCalendar" },
-  { name: "Barbeiros", icon: Users, page: "AdminBarbers" },
-  { name: "Serviços", icon: Scissors, page: "AdminServices" },
-  { name: "Bloqueios", icon: Clock, page: "AdminBlockedTimes" },
-  { name: "Fidelidade", icon: Star, page: "AdminLoyalty" },
-  { name: "Pagamentos", icon: CreditCard, page: "AdminPayments" },
-  { name: "Notificações", icon: Bell, page: "AdminNotifications" },
-  { name: "Avaliações", icon: Star, page: "AdminReviews" },
-  { name: "Assinatura", icon: CreditCard, page: "AdminSubscription" },
-  { name: "Configurações", icon: Settings, page: "AdminSettings" }];
-
+    { name: "Dashboard", icon: LayoutDashboard, page: "AdminDashboard" },
+    { name: "Agenda", icon: Calendar, page: "AdminCalendar" },
+    { name: "Barbeiros", icon: Users, page: "AdminBarbers" },
+    { name: "Serviços", icon: Scissors, page: "AdminServices" },
+    { name: "Vouchers", icon: Star, page: "AdminVouchers" },
+    { name: "Relatórios", icon: CreditCard, page: "AdminReports" },
+    { name: "Bloqueios", icon: Clock, page: "AdminBlockedTimes" },
+    { name: "Fidelidade", icon: Star, page: "AdminLoyalty" },
+    { name: "Pagamentos", icon: CreditCard, page: "AdminPayments" },
+    { name: "Notificações", icon: Bell, page: "AdminNotifications" },
+    { name: "Avaliações", icon: Star, page: "AdminReviews" },
+    { name: "Assinatura", icon: CreditCard, page: "AdminSubscription" },
+    { name: "Configurações", icon: Settings, page: "AdminSettings" },
+  ];
 
   // Client Navigation Items
   const clientNavItems = [
-  { name: "Início", icon: Home, page: "Home" },
-  { name: "Meus Agendamentos", icon: Calendar, page: "MyAppointments" },
-  { name: "Meu Perfil", icon: User, page: "Profile" }];
-
+    { name: "Início", icon: Home, page: "Home" },
+    { name: "Meus Agendamentos", icon: Calendar, page: "MyAppointments" },
+    { name: "Meu Perfil", icon: User, page: "Profile" },
+  ];
 
   const navItems = isAdminPage ? adminNavItems : clientNavItems;
 
@@ -106,7 +108,7 @@ export default function Layout({ children, currentPageName }) {
 
       {/* Header */}
       <header className="sticky top-0 z-50 bg-[#0A0A0B] border-b border-[#2A2A2B]">
-        <div className="pr-10 pl-10 max-w-7xl sm:px-6 lg:px-8">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="flex items-center justify-between h-16">
             {/* Logo */}
             <Link to={createPageUrl(isAdminPage ? "AdminDashboard" : "Home")} className="flex items-center gap-2">
@@ -120,44 +122,44 @@ export default function Layout({ children, currentPageName }) {
 
             {/* Desktop Navigation */}
             <nav className="hidden md:flex items-center gap-1">
-              {navItems.map((item) =>
-              <Link
-                key={item.page}
-                to={createPageUrl(item.page)}
-                className={`px-4 py-2 rounded-lg text-sm font-medium transition-all ${
-                currentPageName === item.page ?
-                "bg-[#C9A227] text-[#0A0A0B]" :
-                "text-gray-400 hover:text-white hover:bg-[#1A1A1B]"}`
-                }>
-
+              {navItems.map((item) => (
+                <Link
+                  key={item.page}
+                  to={createPageUrl(item.page)}
+                  className={`px-4 py-2 rounded-lg text-sm font-medium transition-all ${
+                    currentPageName === item.page
+                      ? "bg-[#C9A227] text-[#0A0A0B]"
+                      : "text-gray-400 hover:text-white hover:bg-[#1A1A1B]"
+                  }`}
+                >
                   <span className="flex items-center gap-2">
                     <item.icon className="w-4 h-4" />
                     {item.name}
                   </span>
                 </Link>
-              )}
+              ))}
             </nav>
 
             {/* Right Side */}
             <div className="flex items-center gap-3">
-              {user ?
-              <>
-                  {!isAdminPage && userBarbershop &&
-                <Link to={createPageUrl("AdminDashboard")}>
+              {user ? (
+                <>
+                  {!isAdminPage && userBarbershop && (
+                    <Link to={createPageUrl("AdminDashboard")}>
                       <Button variant="outline" size="sm" className="hidden sm:flex border-[#C9A227] text-[#C9A227] hover:bg-[#C9A227] hover:text-[#0A0A0B]">
                         <LayoutDashboard className="w-4 h-4 mr-2" />
                         Painel Admin
                       </Button>
                     </Link>
-                }
-                  {isAdminPage &&
-                <Link to={createPageUrl("Home")}>
+                  )}
+                  {isAdminPage && (
+                    <Link to={createPageUrl("Home")}>
                       <Button variant="outline" size="sm" className="hidden sm:flex border-[#C9A227] text-[#C9A227] hover:bg-[#C9A227] hover:text-[#0A0A0B]">
                         <Home className="w-4 h-4 mr-2" />
                         Ver como Cliente
                       </Button>
                     </Link>
-                }
+                  )}
                   
                   <DropdownMenu>
                     <DropdownMenuTrigger asChild>
@@ -188,14 +190,14 @@ export default function Layout({ children, currentPageName }) {
                           Meus Agendamentos
                         </Link>
                       </DropdownMenuItem>
-                      {!userBarbershop &&
-                    <DropdownMenuItem asChild>
+                      {!userBarbershop && (
+                        <DropdownMenuItem asChild>
                           <Link to={createPageUrl("CreateBarbershop")} className="cursor-pointer">
                             <Scissors className="w-4 h-4 mr-2" />
                             Cadastrar Barbearia
                           </Link>
                         </DropdownMenuItem>
-                    }
+                      )}
                       <DropdownMenuSeparator />
                       <DropdownMenuItem onClick={handleLogout} className="text-red-600 cursor-pointer">
                         <LogOut className="w-4 h-4 mr-2" />
@@ -203,15 +205,15 @@ export default function Layout({ children, currentPageName }) {
                       </DropdownMenuItem>
                     </DropdownMenuContent>
                   </DropdownMenu>
-                </> :
-
-              <Button
-                onClick={() => base44.auth.redirectToLogin()}
-                className="bg-[#C9A227] hover:bg-[#E8D48A] text-[#0A0A0B] font-semibold">
-
+                </>
+              ) : (
+                <Button
+                  onClick={() => base44.auth.redirectToLogin()}
+                  className="bg-[#C9A227] hover:bg-[#E8D48A] text-[#0A0A0B] font-semibold"
+                >
                   Entrar
                 </Button>
-              }
+              )}
 
               {/* Mobile Menu */}
               <Sheet open={isOpen} onOpenChange={setIsOpen}>
@@ -222,43 +224,43 @@ export default function Layout({ children, currentPageName }) {
                 </SheetTrigger>
                 <SheetContent side="right" className="bg-[#0A0A0B] border-[#2A2A2B] w-72">
                   <div className="flex flex-col gap-4 mt-8">
-                    {navItems.map((item) =>
-                    <Link
-                      key={item.page}
-                      to={createPageUrl(item.page)}
-                      onClick={() => setIsOpen(false)}
-                      className={`flex items-center gap-3 px-4 py-3 rounded-lg text-sm font-medium transition-all ${
-                      currentPageName === item.page ?
-                      "bg-[#C9A227] text-[#0A0A0B]" :
-                      "text-gray-400 hover:text-white hover:bg-[#1A1A1B]"}`
-                      }>
-
+                    {navItems.map((item) => (
+                      <Link
+                        key={item.page}
+                        to={createPageUrl(item.page)}
+                        onClick={() => setIsOpen(false)}
+                        className={`flex items-center gap-3 px-4 py-3 rounded-lg text-sm font-medium transition-all ${
+                          currentPageName === item.page
+                            ? "bg-[#C9A227] text-[#0A0A0B]"
+                            : "text-gray-400 hover:text-white hover:bg-[#1A1A1B]"
+                        }`}
+                      >
                         <item.icon className="w-5 h-5" />
                         {item.name}
                       </Link>
-                    )}
+                    ))}
                     
-                    {user && !isAdminPage && userBarbershop &&
-                    <Link
-                      to={createPageUrl("AdminDashboard")}
-                      onClick={() => setIsOpen(false)}
-                      className="flex items-center gap-3 px-4 py-3 rounded-lg text-sm font-medium text-[#C9A227] hover:bg-[#1A1A1B]">
-
+                    {user && !isAdminPage && userBarbershop && (
+                      <Link
+                        to={createPageUrl("AdminDashboard")}
+                        onClick={() => setIsOpen(false)}
+                        className="flex items-center gap-3 px-4 py-3 rounded-lg text-sm font-medium text-[#C9A227] hover:bg-[#1A1A1B]"
+                      >
                         <LayoutDashboard className="w-5 h-5" />
                         Painel Admin
                       </Link>
-                    }
+                    )}
                     
-                    {user && isAdminPage &&
-                    <Link
-                      to={createPageUrl("Home")}
-                      onClick={() => setIsOpen(false)}
-                      className="flex items-center gap-3 px-4 py-3 rounded-lg text-sm font-medium text-[#C9A227] hover:bg-[#1A1A1B]">
-
+                    {user && isAdminPage && (
+                      <Link
+                        to={createPageUrl("Home")}
+                        onClick={() => setIsOpen(false)}
+                        className="flex items-center gap-3 px-4 py-3 rounded-lg text-sm font-medium text-[#C9A227] hover:bg-[#1A1A1B]"
+                      >
                         <Home className="w-5 h-5" />
                         Ver como Cliente
                       </Link>
-                    }
+                    )}
                   </div>
                 </SheetContent>
               </Sheet>
@@ -271,6 +273,6 @@ export default function Layout({ children, currentPageName }) {
       <main className="min-h-[calc(100vh-64px)]">
         {children}
       </main>
-    </div>);
-
+    </div>
+  );
 }
