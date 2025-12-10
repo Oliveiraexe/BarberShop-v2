@@ -26,6 +26,7 @@ import BarberCard from "@/components/ui/BarberCard";
 import TimeSlotPicker from "@/components/ui/TimeSlotPicker";
 import PaymentStep from "@/components/booking/PaymentStep";
 import NotificationService from "@/components/utils/NotificationService";
+import VoucherInput from "@/components/booking/VoucherInput";
 
 const steps = [
   { id: 1, title: "Serviço", icon: Scissors },
@@ -49,6 +50,7 @@ export default function Booking() {
   const [user, setUser] = useState(null);
   const [paymentData, setPaymentData] = useState(null);
   const [showPayment, setShowPayment] = useState(false);
+  const [appliedVoucher, setAppliedVoucher] = useState(null);
 
   useEffect(() => {
     loadUser();
@@ -198,7 +200,23 @@ export default function Booking() {
       };
 
       const newAppointment = await base44.entities.Appointment.create(appointmentData);
-      
+
+      // Atualizar uso do voucher
+      if (appliedVoucher) {
+        await base44.entities.Voucher.update(appliedVoucher.id, {
+          current_uses: (appliedVoucher.current_uses || 0) + 1
+        });
+
+        await base44.entities.VoucherUsage.create({
+          barbershop_id: barbershopId,
+          voucher_id: appliedVoucher.id,
+          appointment_id: newAppointment.id,
+          client_id: user.id,
+          client_name: user.full_name || user.email,
+          discount_applied: appliedVoucher.discount
+        });
+      }
+
       // Enviar notificações
       NotificationService.sendNotification({
         barbershop_id: barbershopId,
@@ -448,6 +466,14 @@ export default function Booking() {
                   </div>
                 </div>
 
+                {/* Voucher */}
+                <VoucherInput
+                  barbershopId={barbershopId}
+                  serviceId={selectedService?.id}
+                  servicePrice={selectedService?.price}
+                  onVoucherApply={setAppliedVoucher}
+                />
+
                 {/* Notes */}
                 <div>
                   <label className="text-sm font-medium text-gray-700 mb-2 block">
@@ -462,11 +488,32 @@ export default function Booking() {
                 </div>
 
                 {/* Total */}
-                <div className="flex items-center justify-between pt-4 border-t">
-                  <span className="text-lg font-medium">Total</span>
-                  <span className="text-2xl font-bold text-[#C9A227]">
-                    R$ {selectedService?.price?.toFixed(2)}
-                  </span>
+                <div className="pt-4 border-t space-y-2">
+                  {appliedVoucher && (
+                    <>
+                      <div className="flex items-center justify-between text-sm">
+                        <span className="text-gray-500">Valor original</span>
+                        <span className="text-gray-500 line-through">
+                          R$ {selectedService?.price?.toFixed(2)}
+                        </span>
+                      </div>
+                      <div className="flex items-center justify-between text-sm">
+                        <span className="text-green-600">Desconto ({appliedVoucher.code})</span>
+                        <span className="text-green-600">
+                          - R$ {appliedVoucher.discount?.toFixed(2)}
+                        </span>
+                      </div>
+                    </>
+                  )}
+                  <div className="flex items-center justify-between">
+                    <span className="text-lg font-medium">Total</span>
+                    <span className="text-2xl font-bold text-[#C9A227]">
+                      R$ {(appliedVoucher 
+                        ? Math.max(0, selectedService?.price - appliedVoucher.discount)
+                        : selectedService?.price
+                      )?.toFixed(2)}
+                    </span>
+                  </div>
                 </div>
               </div>
             </Card>
