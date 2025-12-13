@@ -13,7 +13,9 @@ import {
   Star,
   ChevronRight,
   AlertCircle,
-  CheckCircle
+  CheckCircle,
+  Plus,
+  Loader2
 } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -85,17 +87,32 @@ export default function AdminDashboard() {
 
   const getBarber = (id) => barbers.find(b => b.id === id);
 
+  if (!user) {
+    return (
+      <div className="min-h-screen bg-[#FAFAFA] flex items-center justify-center">
+        <Loader2 className="w-8 h-8 animate-spin text-[#C9A227]" />
+      </div>
+    );
+  }
+
   if (!barbershop) {
     return (
-      <div className="min-h-screen bg-[#FAFAFA] p-8">
-        <div className="max-w-6xl mx-auto">
-          <Skeleton className="h-8 w-64 mb-4" />
-          <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-4">
-            {[1, 2, 3, 4].map((i) => (
-              <Skeleton key={i} className="h-32 rounded-xl" />
-            ))}
+      <div className="min-h-screen bg-[#FAFAFA] flex items-center justify-center p-4">
+        <Card className="max-w-md p-8 text-center">
+          <div className="w-16 h-16 rounded-full bg-[#C9A227]/10 flex items-center justify-center mx-auto mb-4">
+            <Scissors className="w-8 h-8 text-[#C9A227]" />
           </div>
-        </div>
+          <h2 className="text-xl font-bold mb-2">Nenhuma Barbearia Encontrada</h2>
+          <p className="text-gray-500 mb-6">
+            Você precisa ter uma barbearia cadastrada para acessar o painel administrativo.
+          </p>
+          <Link to={createPageUrl("CreateBarbershop")}>
+            <Button className="bg-[#C9A227] hover:bg-[#E8D48A] text-[#0A0A0B] w-full">
+              <Plus className="w-4 h-4 mr-2" />
+              Cadastrar Barbearia
+            </Button>
+          </Link>
+        </Card>
       </div>
     );
   }

@@ -244,6 +244,19 @@ export default function Booking() {
     }
   };
 
+  if (!barbershopId) {
+    return (
+      <div className="min-h-screen bg-[#FAFAFA] flex items-center justify-center p-4">
+        <div className="text-center">
+          <p className="text-gray-600 mb-4">ID da barbearia não encontrado</p>
+          <Button onClick={() => navigate(createPageUrl("Home"))}>
+            Voltar ao Início
+          </Button>
+        </div>
+      </div>
+    );
+  }
+
   if (!barbershop) {
     return (
       <div className="min-h-screen bg-[#FAFAFA] flex items-center justify-center">
