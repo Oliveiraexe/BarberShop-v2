@@ -465,6 +465,7 @@ export default function AdminCalendar() {
                 </div>
               </Card>
             )}
+          </div>
         </div>
       </div>
 
