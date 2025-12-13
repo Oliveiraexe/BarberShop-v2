@@ -19,6 +19,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Card } from "@/components/ui/card";
 import { toast } from "sonner";
+import PhoneInput from "@/components/utils/PhoneInput";
 
 export default function CreateBarbershop() {
   const navigate = useNavigate();
@@ -45,6 +46,15 @@ export default function CreateBarbershop() {
     try {
       const currentUser = await base44.auth.me();
       setUser(currentUser);
+      
+      // Verificar se já tem barbearia cadastrada
+      const existingBarbershops = await base44.entities.Barbershop.filter({ owner_id: currentUser.id });
+      if (existingBarbershops.length > 0) {
+        toast.error("Você já possui uma barbearia cadastrada");
+        navigate(createPageUrl("AdminDashboard"));
+        return;
+      }
+      
       setFormData(prev => ({ ...prev, email: currentUser.email }));
     } catch (error) {
       base44.auth.redirectToLogin(window.location.href);
@@ -220,12 +230,11 @@ export default function CreateBarbershop() {
                 <div>
                   <Label htmlFor="phone">Telefone</Label>
                   <div className="relative mt-1">
-                    <Phone className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-gray-400" />
-                    <Input
+                    <Phone className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-gray-400 z-10" />
+                    <PhoneInput
                       id="phone"
                       value={formData.phone}
                       onChange={(e) => setFormData(prev => ({ ...prev, phone: e.target.value }))}
-                      placeholder="(00) 00000-0000"
                       className="pl-10"
                     />
                   </div>

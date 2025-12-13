@@ -19,6 +19,7 @@ import AdminPayments from './pages/AdminPayments';
 import AdminNotifications from './pages/AdminNotifications';
 import AdminVouchers from './pages/AdminVouchers';
 import AdminReports from './pages/AdminReports';
+import AdminStaff from './pages/AdminStaff';
 import __Layout from './Layout.jsx';
 
 
@@ -44,6 +45,7 @@ export const PAGES = {
     "AdminNotifications": AdminNotifications,
     "AdminVouchers": AdminVouchers,
     "AdminReports": AdminReports,
+    "AdminStaff": AdminStaff,
 }
 
 export const pagesConfig = {

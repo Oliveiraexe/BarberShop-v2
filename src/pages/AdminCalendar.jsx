@@ -358,20 +358,37 @@ export default function AdminCalendar() {
 
           {/* Appointments List */}
           <div className="lg:col-span-3">
-            <Card className="border-0 shadow-sm overflow-hidden">
-              <div className="divide-y">
-                {timeSlots.map((time) => {
-                  const slotAppointments = getAppointmentsForSlot(time);
-                  
-                  return (
-                    <div key={time} className="flex">
-                      <div className="w-20 flex-shrink-0 py-4 px-3 bg-gray-50 border-r text-sm font-medium text-gray-600">
-                        {time}
-                      </div>
-                      <div className="flex-1 p-2 min-h-[60px]">
-                        {slotAppointments.length > 0 ? (
-                          <div className="space-y-2">
-                            {slotAppointments.map((apt) => {
+            {isLoading ? (
+              <div className="space-y-2">
+                {[1, 2, 3, 4, 5].map((i) => (
+                  <div key={i} className="h-16 bg-gray-100 animate-pulse rounded" />
+                ))}
+              </div>
+            ) : filteredAppointments.length === 0 ? (
+              <Card className="p-12 text-center border-0 shadow-sm">
+                <CalendarIcon className="w-16 h-16 text-gray-300 mx-auto mb-4" />
+                <h3 className="text-xl font-semibold text-gray-600 mb-2">
+                  Nenhum agendamento
+                </h3>
+                <p className="text-gray-500">
+                  Não há agendamentos para esta data
+                </p>
+              </Card>
+            ) : (
+              <Card className="border-0 shadow-sm overflow-hidden">
+                <div className="divide-y">
+                  {timeSlots.map((time) => {
+                    const slotAppointments = getAppointmentsForSlot(time);
+                    
+                    return (
+                      <div key={time} className="flex">
+                        <div className="w-20 flex-shrink-0 py-4 px-3 bg-gray-50 border-r text-sm font-medium text-gray-600">
+                          {time}
+                        </div>
+                        <div className="flex-1 p-2 min-h-[60px]">
+                          {slotAppointments.length > 0 ? (
+                            <div className="space-y-2">
+                              {slotAppointments.map((apt) => {
                               const barber = getBarber(apt.barber_id);
                               return (
                                 <div
@@ -437,17 +454,17 @@ export default function AdminCalendar() {
                                     </div>
                                   </div>
                                 </div>
-                              );
-                            })}
-                          </div>
-                        ) : null}
+                                );
+                              })}
+                            </div>
+                          ) : null}
+                        </div>
                       </div>
-                    </div>
-                  );
-                })}
-              </div>
-            </Card>
-          </div>
+                    );
+                  })}
+                </div>
+              </Card>
+            )}
         </div>
       </div>
 

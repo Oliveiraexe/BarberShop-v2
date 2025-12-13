@@ -18,6 +18,7 @@ import { Card } from "@/components/ui/card";
 import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { toast } from "sonner";
+import PhoneInput from "@/components/utils/PhoneInput";
 
 const defaultHours = {
   monday: { open: "09:00", close: "20:00", enabled: true },
@@ -236,8 +237,8 @@ export default function AdminSettings() {
                   <div>
                     <Label htmlFor="phone">Telefone</Label>
                     <div className="relative mt-1">
-                      <Phone className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
-                      <Input
+                      <Phone className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400 z-10" />
+                      <PhoneInput
                         id="phone"
                         value={formData.phone}
                         onChange={(e) => setFormData(prev => ({ ...prev, phone: e.target.value }))}

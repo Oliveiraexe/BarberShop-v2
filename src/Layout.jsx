@@ -148,6 +148,12 @@ export default function Layout({ children, currentPageName }) {
                       </Link>
                     </DropdownMenuItem>
                     <DropdownMenuItem asChild>
+                      <Link to={createPageUrl("AdminStaff")} className="cursor-pointer">
+                        <Users className="w-4 h-4 mr-2" />
+                        Equipe
+                      </Link>
+                    </DropdownMenuItem>
+                    <DropdownMenuItem asChild>
                       <Link to={createPageUrl("AdminServices")} className="cursor-pointer">
                         <Scissors className="w-4 h-4 mr-2" />
                         Serviços
@@ -389,6 +395,10 @@ export default function Layout({ children, currentPageName }) {
                         <Link to={createPageUrl("AdminBarbers")} onClick={() => setIsOpen(false)}
                           className="flex items-center gap-3 px-4 py-3 rounded-lg text-sm font-medium text-gray-400 hover:bg-[#1A1A1B]">
                           <Users className="w-5 h-5" />Barbeiros
+                        </Link>
+                        <Link to={createPageUrl("AdminStaff")} onClick={() => setIsOpen(false)}
+                          className="flex items-center gap-3 px-4 py-3 rounded-lg text-sm font-medium text-gray-400 hover:bg-[#1A1A1B]">
+                          <Users className="w-5 h-5" />Equipe
                         </Link>
                         <Link to={createPageUrl("AdminServices")} onClick={() => setIsOpen(false)}
                           className="flex items-center gap-3 px-4 py-3 rounded-lg text-sm font-medium text-gray-400 hover:bg-[#1A1A1B]">
