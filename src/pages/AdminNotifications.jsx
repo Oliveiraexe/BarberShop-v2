@@ -109,10 +109,27 @@ export default function AdminNotifications() {
     pending: logs.filter(l => l.status === "pending").length
   };
 
-  if (!barbershop) {
+  if (!user) {
     return (
       <div className="min-h-screen bg-[#FAFAFA] flex items-center justify-center">
         <Loader2 className="w-8 h-8 animate-spin text-[#C9A227]" />
+      </div>
+    );
+  }
+
+  if (!barbershop) {
+    return (
+      <div className="min-h-screen bg-[#FAFAFA] flex items-center justify-center p-4">
+        <Card className="max-w-md p-8 text-center">
+          <Bell className="w-16 h-16 text-gray-300 mx-auto mb-4" />
+          <h2 className="text-xl font-bold mb-2">Nenhuma Barbearia Encontrada</h2>
+          <p className="text-gray-500 mb-6">Você precisa ter uma barbearia cadastrada.</p>
+          <Link to={createPageUrl("CreateBarbershop")}>
+            <Button className="bg-[#C9A227] hover:bg-[#E8D48A] text-[#0A0A0B]">
+              Cadastrar Barbearia
+            </Button>
+          </Link>
+        </Card>
       </div>
     );
   }
