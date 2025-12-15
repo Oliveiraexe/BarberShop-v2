@@ -238,9 +238,14 @@ export default function Home() {
               </div>
               <span className="text-white font-bold text-xl">BarberPro</span>
             </div>
-            <p className="text-gray-500 text-sm">
-              © 2024 BarberPro. Todos os direitos reservados.
-            </p>
+            <div className="flex items-center gap-6">
+              <Link to={createPageUrl("InitializeDemo")} className="text-gray-400 hover:text-[#C9A227] text-sm transition-colors">
+                🚀 Inicializar Demo
+              </Link>
+              <p className="text-gray-500 text-sm">
+                © 2024 BarberPro. Todos os direitos reservados.
+              </p>
+            </div>
           </div>
         </div>
       </footer>
