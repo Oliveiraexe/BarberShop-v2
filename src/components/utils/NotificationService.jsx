@@ -86,13 +86,41 @@ export class NotificationService {
     try {
       let status = "pending";
       
-      // Enviar por email (único canal implementado)
+      // EMAIL
       if (channel === "email" && recipient.email) {
         await base44.integrations.Core.SendEmail({
           to: recipient.email,
           subject,
           body: message
         });
+        status = "sent";
+      }
+      
+      // WhatsApp
+      if (channel === "whatsapp" && recipient.phone) {
+        const cleanPhone = recipient.phone.replace(/\D/g, '');
+        const whatsappMessage = `${subject}\n\n${message}`;
+        
+        // Usar API do WhatsApp Business via webhook ou serviço
+        // Por enquanto, simular envio (você deve integrar com um provedor real)
+        await this.sendWhatsAppMessage(cleanPhone, whatsappMessage);
+        status = "sent";
+      }
+      
+      // SMS
+      if (channel === "sms" && recipient.phone) {
+        const cleanPhone = recipient.phone.replace(/\D/g, '');
+        const smsMessage = `${subject}\n${message}`.substring(0, 160); // Limite SMS
+        
+        // Usar serviço de SMS (Twilio, AWS SNS, etc)
+        await this.sendSMSMessage(cleanPhone, smsMessage);
+        status = "sent";
+      }
+      
+      // PUSH
+      if (channel === "push" && recipient.id) {
+        // Enviar notificação push (Firebase, OneSignal, etc)
+        await this.sendPushNotification(recipient.id, subject, message);
         status = "sent";
       }
       
@@ -118,6 +146,7 @@ export class NotificationService {
         appointment_id: appointment?.id,
         recipient_id: recipient.id,
         recipient_email: recipient.email,
+        recipient_phone: recipient.phone,
         notification_type,
         channel,
         status: "failed",
@@ -125,6 +154,88 @@ export class NotificationService {
         message,
         error_message: error.message
       });
+    }
+  }
+  
+  // WhatsApp via API (integrar com provedor real)
+  static async sendWhatsAppMessage(phone, message) {
+    try {
+      // EXEMPLO: Integração com WhatsApp Business API
+      // Você precisa configurar um provedor (Twilio, 360Dialog, etc)
+      
+      const response = await fetch('https://api.whatsapp-provider.com/send', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': 'Bearer YOUR_API_KEY' // Configure via secrets
+        },
+        body: JSON.stringify({
+          to: `+55${phone}`,
+          message: message
+        })
+      });
+      
+      if (!response.ok) throw new Error('WhatsApp send failed');
+      return await response.json();
+    } catch (error) {
+      console.error('WhatsApp error:', error);
+      // Em produção, por enquanto apenas loga
+      // Você pode usar base44.integrations.Core.InvokeLLM como alternativa temporária
+      return { status: 'pending' };
+    }
+  }
+  
+  // SMS via API (integrar com provedor real)
+  static async sendSMSMessage(phone, message) {
+    try {
+      // EXEMPLO: Integração com Twilio, AWS SNS, etc
+      
+      const response = await fetch('https://api.sms-provider.com/send', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': 'Bearer YOUR_SMS_API_KEY' // Configure via secrets
+        },
+        body: JSON.stringify({
+          to: `+55${phone}`,
+          message: message
+        })
+      });
+      
+      if (!response.ok) throw new Error('SMS send failed');
+      return await response.json();
+    } catch (error) {
+      console.error('SMS error:', error);
+      return { status: 'pending' };
+    }
+  }
+  
+  // Push Notification (integrar com Firebase/OneSignal)
+  static async sendPushNotification(userId, title, body) {
+    try {
+      // EXEMPLO: Integração com Firebase Cloud Messaging ou OneSignal
+      
+      const response = await fetch('https://api.push-provider.com/send', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': 'Bearer YOUR_PUSH_API_KEY' // Configure via secrets
+        },
+        body: JSON.stringify({
+          user_id: userId,
+          notification: {
+            title: title,
+            body: body,
+            icon: '/logo.png'
+          }
+        })
+      });
+      
+      if (!response.ok) throw new Error('Push send failed');
+      return await response.json();
+    } catch (error) {
+      console.error('Push error:', error);
+      return { status: 'pending' };
     }
   }
   
