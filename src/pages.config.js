@@ -20,6 +20,7 @@ import AdminNotifications from './pages/AdminNotifications';
 import AdminVouchers from './pages/AdminVouchers';
 import AdminReports from './pages/AdminReports';
 import AdminStaff from './pages/AdminStaff';
+import SuperAdminPlans from './pages/SuperAdminPlans';
 import __Layout from './Layout.jsx';
 
 
@@ -46,6 +47,7 @@ export const PAGES = {
     "AdminVouchers": AdminVouchers,
     "AdminReports": AdminReports,
     "AdminStaff": AdminStaff,
+    "SuperAdminPlans": SuperAdminPlans,
 }
 
 export const pagesConfig = {
