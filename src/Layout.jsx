@@ -19,7 +19,8 @@ import {
   ChevronDown,
   BarChart3,
   Ticket,
-  Shield
+  Shield,
+  Building2
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet";
@@ -255,19 +256,34 @@ export default function Layout({ children, currentPageName }) {
                   </span>
                 </Link>
 
-                <Link
-                  to={createPageUrl("AdminSettings")}
-                  className={`px-4 py-2 rounded-lg text-sm font-medium transition-all ${
-                    currentPageName === "AdminSettings"
-                      ? "bg-[#C9A227] text-[#0A0A0B]"
-                      : "text-gray-400 hover:text-white hover:bg-[#1A1A1B]"
-                  }`}
-                >
-                  <span className="flex items-center gap-2">
-                    <Settings className="w-4 h-4" />
-                    Configurações
-                  </span>
-                </Link>
+                {/* Configurações Dropdown */}
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                    <button className={`px-4 py-2 rounded-lg text-sm font-medium transition-all flex items-center gap-2 ${
+                      ["AdminProfile", "AdminSettings"].includes(currentPageName)
+                        ? "bg-[#C9A227] text-[#0A0A0B]"
+                        : "text-gray-400 hover:text-white hover:bg-[#1A1A1B]"
+                    }`}>
+                      <Settings className="w-4 h-4" />
+                      Configurações
+                      <ChevronDown className="w-3 h-3" />
+                    </button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="start" className="w-48">
+                    <DropdownMenuItem asChild>
+                      <Link to={createPageUrl("AdminProfile")} className="cursor-pointer">
+                        <Building2 className="w-4 h-4 mr-2" />
+                        Perfil
+                      </Link>
+                    </DropdownMenuItem>
+                    <DropdownMenuItem asChild>
+                      <Link to={createPageUrl("AdminSettings")} className="cursor-pointer">
+                        <Settings className="w-4 h-4 mr-2" />
+                        Configurações
+                      </Link>
+                    </DropdownMenuItem>
+                  </DropdownMenuContent>
+                </DropdownMenu>
               </nav>
             )}
 
@@ -446,6 +462,12 @@ export default function Layout({ children, currentPageName }) {
                         <Link to={createPageUrl("AdminReviews")} onClick={() => setIsOpen(false)}
                           className="flex items-center gap-3 px-4 py-3 rounded-lg text-sm font-medium text-gray-400 hover:bg-[#1A1A1B]">
                           <Star className="w-5 h-5" />Avaliações
+                        </Link>
+
+                        <div className="px-2 py-2 text-xs font-semibold text-gray-500 uppercase">Configurações</div>
+                        <Link to={createPageUrl("AdminProfile")} onClick={() => setIsOpen(false)}
+                          className="flex items-center gap-3 px-4 py-3 rounded-lg text-sm font-medium text-gray-400 hover:bg-[#1A1A1B]">
+                          <Building2 className="w-5 h-5" />Perfil
                         </Link>
                         <Link to={createPageUrl("AdminSettings")} onClick={() => setIsOpen(false)}
                           className="flex items-center gap-3 px-4 py-3 rounded-lg text-sm font-medium text-gray-400 hover:bg-[#1A1A1B]">
