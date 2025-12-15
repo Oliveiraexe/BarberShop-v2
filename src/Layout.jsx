@@ -18,7 +18,8 @@ import {
   Bell,
   ChevronDown,
   BarChart3,
-  Ticket
+  Ticket,
+  Shield
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet";
@@ -342,11 +343,19 @@ export default function Layout({ children, currentPageName }) {
                           Meus Agendamentos
                         </Link>
                       </DropdownMenuItem>
-                      {!userBarbershop && (
+                      {!userBarbershop && user?.can_create_barbershop && (
                         <DropdownMenuItem asChild>
                           <Link to={createPageUrl("CreateBarbershop")} className="cursor-pointer">
                             <Scissors className="w-4 h-4 mr-2" />
                             Cadastrar Barbearia
+                          </Link>
+                        </DropdownMenuItem>
+                      )}
+                      {user?.is_super_admin && (
+                        <DropdownMenuItem asChild>
+                          <Link to={createPageUrl("SuperAdminDashboard")} className="cursor-pointer">
+                            <Shield className="w-4 h-4 mr-2" />
+                            Super Admin
                           </Link>
                         </DropdownMenuItem>
                       )}

@@ -47,7 +47,14 @@ export default function CreateBarbershop() {
       const currentUser = await base44.auth.me();
       setUser(currentUser);
       
-      // Verificar se já tem barbearia cadastrada
+      // VERIFICAÇÃO 1: Verificar se tem permissão para criar barbearia
+      if (!currentUser.can_create_barbershop && !currentUser.is_super_admin) {
+        toast.error("Você precisa adquirir um plano primeiro");
+        navigate(createPageUrl("Pricing"));
+        return;
+      }
+      
+      // VERIFICAÇÃO 2: Verificar se já tem barbearia cadastrada
       const existingBarbershops = await base44.entities.Barbershop.filter({ owner_id: currentUser.id });
       if (existingBarbershops.length > 0) {
         toast.error("Você já possui uma barbearia cadastrada");
@@ -102,6 +109,11 @@ export default function CreateBarbershop() {
       };
 
       await base44.entities.Barbershop.create(barbershopData);
+      
+      // Atualizar tipo de conta do usuário para dono de barbearia
+      await base44.auth.updateMe({ 
+        account_type: "barbershop_owner"
+      });
       
       toast.success("Barbearia criada com sucesso!");
       navigate(createPageUrl("AdminDashboard"));
