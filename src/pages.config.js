@@ -21,6 +21,7 @@ import AdminVouchers from './pages/AdminVouchers';
 import AdminReports from './pages/AdminReports';
 import AdminStaff from './pages/AdminStaff';
 import SuperAdminPlans from './pages/SuperAdminPlans';
+import InitializeDemo from './pages/InitializeDemo';
 import __Layout from './Layout.jsx';
 
 
@@ -48,6 +49,7 @@ export const PAGES = {
     "AdminReports": AdminReports,
     "AdminStaff": AdminStaff,
     "SuperAdminPlans": SuperAdminPlans,
+    "InitializeDemo": InitializeDemo,
 }
 
 export const pagesConfig = {
