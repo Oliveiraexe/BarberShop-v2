@@ -22,6 +22,7 @@ import AdminReports from './pages/AdminReports';
 import AdminStaff from './pages/AdminStaff';
 import SuperAdminPlans from './pages/SuperAdminPlans';
 import InitializeDemo from './pages/InitializeDemo';
+import AllBarbershops from './pages/AllBarbershops';
 import __Layout from './Layout.jsx';
 
 
@@ -50,6 +51,7 @@ export const PAGES = {
     "AdminStaff": AdminStaff,
     "SuperAdminPlans": SuperAdminPlans,
     "InitializeDemo": InitializeDemo,
+    "AllBarbershops": AllBarbershops,
 }
 
 export const pagesConfig = {
