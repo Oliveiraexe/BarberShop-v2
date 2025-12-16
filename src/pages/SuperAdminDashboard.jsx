@@ -23,7 +23,8 @@ import {
   CreditCard,
   RefreshCw,
   FileText,
-  Download
+  Download,
+  Package
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -73,9 +74,11 @@ export default function SuperAdminDashboard() {
   const [userDialog, setUserDialog] = useState({ open: false, user: null });
   const [subscriptionDialog, setSubscriptionDialog] = useState({ open: false, subscription: null });
   const [receiptDialog, setReceiptDialog] = useState({ open: false, subscription: null });
+  const [planDialog, setPlanDialog] = useState({ open: false, plan: null });
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [activeTab, setActiveTab] = useState("barbershops");
   const [searchSubscriptionQuery, setSearchSubscriptionQuery] = useState("");
+  const [searchPlanQuery, setSearchPlanQuery] = useState("");
   const [userForm, setUserForm] = useState({
     email: "",
     full_name: "",
@@ -87,6 +90,18 @@ export default function SuperAdminDashboard() {
     status: "",
     billing_cycle: "monthly"
   });
+  const [planForm, setPlanForm] = useState({
+    name: "",
+    slug: "",
+    monthly_price: "",
+    yearly_price: "",
+    description: "",
+    features: [],
+    is_active: true,
+    max_barbers: "",
+    is_popular: false
+  });
+  const [featureInput, setFeatureInput] = useState("");
 
   useEffect(() => {
     loadUser();
@@ -130,6 +145,12 @@ export default function SuperAdminDashboard() {
   const { data: subscriptions = [] } = useQuery({
     queryKey: ["allSubscriptions"],
     queryFn: () => base44.entities.Subscription.list(),
+    enabled: !!user,
+  });
+
+  const { data: plans = [] } = useQuery({
+    queryKey: ["subscriptionPlans"],
+    queryFn: () => base44.entities.SubscriptionPlan.list(),
     enabled: !!user,
   });
 
@@ -204,6 +225,32 @@ export default function SuperAdminDashboard() {
     },
   });
 
+  const createPlanMutation = useMutation({
+    mutationFn: (data) => base44.entities.SubscriptionPlan.create(data),
+    onSuccess: () => {
+      queryClient.invalidateQueries(["subscriptionPlans"]);
+      toast.success("Plano criado!");
+      setPlanDialog({ open: false, plan: null });
+    },
+  });
+
+  const updatePlanMutation = useMutation({
+    mutationFn: ({ id, data }) => base44.entities.SubscriptionPlan.update(id, data),
+    onSuccess: () => {
+      queryClient.invalidateQueries(["subscriptionPlans"]);
+      toast.success("Plano atualizado!");
+      setPlanDialog({ open: false, plan: null });
+    },
+  });
+
+  const deletePlanMutation = useMutation({
+    mutationFn: (id) => base44.entities.SubscriptionPlan.delete(id),
+    onSuccess: () => {
+      queryClient.invalidateQueries(["subscriptionPlans"]);
+      toast.success("Plano excluído!");
+    },
+  });
+
   const handleEditUser = (user) => {
     setUserForm({
       email: user.email || "",
@@ -247,10 +294,62 @@ export default function SuperAdminDashboard() {
     renewSubscriptionMutation.mutate({ id: subscription.id, subscription });
   };
 
+  const handleEditPlan = (plan) => {
+    setPlanForm({
+      name: plan.name || "",
+      slug: plan.slug || "",
+      monthly_price: plan.monthly_price?.toString() || "",
+      yearly_price: plan.yearly_price?.toString() || "",
+      description: plan.description || "",
+      features: plan.features || [],
+      is_active: plan.is_active ?? true,
+      max_barbers: plan.max_barbers?.toString() || "",
+      is_popular: plan.is_popular || false
+    });
+    setPlanDialog({ open: true, plan });
+  };
+
+  const handleSavePlan = () => {
+    const data = {
+      name: planForm.name,
+      slug: planForm.slug,
+      monthly_price: parseFloat(planForm.monthly_price) || 0,
+      yearly_price: parseFloat(planForm.yearly_price) || 0,
+      description: planForm.description,
+      features: planForm.features,
+      is_active: planForm.is_active,
+      max_barbers: parseInt(planForm.max_barbers) || null,
+      is_popular: planForm.is_popular
+    };
+
+    if (planDialog.plan) {
+      updatePlanMutation.mutate({ id: planDialog.plan.id, data });
+    } else {
+      createPlanMutation.mutate(data);
+    }
+  };
+
+  const handleAddFeature = () => {
+    if (featureInput.trim()) {
+      setPlanForm(prev => ({
+        ...prev,
+        features: [...prev.features, featureInput.trim()]
+      }));
+      setFeatureInput("");
+    }
+  };
+
+  const handleRemoveFeature = (index) => {
+    setPlanForm(prev => ({
+      ...prev,
+      features: prev.features.filter((_, i) => i !== index)
+    }));
+  };
+
   const handleDownloadReceipt = (subscription) => {
     const barbershop = barbershops.find(b => b.id === subscription.barbershop_id);
-    const plans = { basic: 49.90, pro: 99.90, free: 0 };
-    const price = plans[subscription.plan_slug] || 0;
+    const plan = plans.find(p => p.slug === subscription.plan_slug);
+    const price = subscription.billing_cycle === "yearly" ? (plan?.yearly_price || 0) : (plan?.monthly_price || 0);
     
     const receiptContent = `
 RECIBO DE PAGAMENTO - BARBERPRO
@@ -304,6 +403,11 @@ Obrigado pela preferência!
     return barbershop?.name?.toLowerCase().includes(searchSubscriptionQuery.toLowerCase()) ||
            s.plan_slug?.toLowerCase().includes(searchSubscriptionQuery.toLowerCase());
   });
+
+  const filteredPlans = plans.filter(p =>
+    p.name?.toLowerCase().includes(searchPlanQuery.toLowerCase()) ||
+    p.slug?.toLowerCase().includes(searchPlanQuery.toLowerCase())
+  );
 
   const getBarbershopName = (id) => {
     const shop = allBarbershops.find(b => b.id === id);
@@ -437,6 +541,7 @@ Obrigado pela preferência!
                   {activeTab === "users" && "Usuários"}
                   {activeTab === "bookings" && "Agendamentos"}
                   {activeTab === "subscriptions" && "Assinaturas"}
+                  {activeTab === "plans" && "Planos de Assinatura"}
                   {activeTab === "data" && "Gerenciar Dados"}
                 </h1>
                 <p className="text-sm text-gray-500">Painel de controle super admin</p>
@@ -882,6 +987,155 @@ Obrigado pela preferência!
             </Card>
         )}
 
+        {/* Plans Tab */}
+        {activeTab === "plans" && (
+            <Card className="border-0 shadow-sm">
+              <div className="p-6 border-b">
+                <div className="flex items-center justify-between mb-4">
+                  <h2 className="text-xl font-bold">Planos de Assinatura</h2>
+                  <div className="flex items-center gap-3">
+                    <div className="relative">
+                      <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
+                      <Input
+                        placeholder="Buscar plano..."
+                        value={searchPlanQuery}
+                        onChange={(e) => setSearchPlanQuery(e.target.value)}
+                        className="pl-10 w-64"
+                      />
+                    </div>
+                    <Button
+                      onClick={() => {
+                        setPlanForm({
+                          name: "",
+                          slug: "",
+                          monthly_price: "",
+                          yearly_price: "",
+                          description: "",
+                          features: [],
+                          is_active: true,
+                          max_barbers: "",
+                          is_popular: false
+                        });
+                        setPlanDialog({ open: true, plan: null });
+                      }}
+                      className="bg-[#C9A227] hover:bg-[#E8D48A] text-[#0A0A0B]"
+                    >
+                      <Plus className="w-4 h-4 mr-2" />
+                      Novo Plano
+                    </Button>
+                  </div>
+                </div>
+              </div>
+
+              <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-6 p-6">
+                {filteredPlans.length > 0 ? (
+                  filteredPlans.map((plan) => (
+                    <Card key={plan.id} className={`p-6 border-2 ${plan.is_popular ? 'border-[#C9A227] bg-gradient-to-br from-[#C9A227]/5 to-transparent' : ''}`}>
+                      <div className="flex items-start justify-between mb-4">
+                        <div className="flex items-center gap-2">
+                          <div className="w-10 h-10 rounded-lg bg-blue-100 flex items-center justify-center">
+                            <Package className="w-5 h-5 text-blue-600" />
+                          </div>
+                          {plan.is_popular && (
+                            <Badge className="bg-[#C9A227] text-[#0A0A0B]">Popular</Badge>
+                          )}
+                        </div>
+                        <Badge className={plan.is_active ? "bg-green-100 text-green-800" : "bg-gray-100 text-gray-800"}>
+                          {plan.is_active ? "Ativo" : "Inativo"}
+                        </Badge>
+                      </div>
+
+                      <h3 className="text-xl font-bold mb-1">{plan.name}</h3>
+                      <p className="text-sm text-gray-600 mb-4">{plan.description}</p>
+
+                      <div className="space-y-2 mb-4">
+                        <div className="flex items-baseline gap-2">
+                          <span className="text-2xl font-bold text-[#C9A227]">R$ {plan.monthly_price?.toFixed(2)}</span>
+                          <span className="text-sm text-gray-500">/mês</span>
+                        </div>
+                        {plan.yearly_price > 0 && (
+                          <div className="flex items-baseline gap-2">
+                            <span className="text-lg font-semibold">R$ {plan.yearly_price?.toFixed(2)}</span>
+                            <span className="text-xs text-gray-500">/ano</span>
+                          </div>
+                        )}
+                      </div>
+
+                      {plan.max_barbers && (
+                        <div className="text-sm text-gray-600 mb-3">
+                          Até {plan.max_barbers} barbeiros
+                        </div>
+                      )}
+
+                      {plan.features && plan.features.length > 0 && (
+                        <div className="space-y-2 mb-4">
+                          {plan.features.slice(0, 3).map((feature, idx) => (
+                            <div key={idx} className="flex items-start gap-2 text-sm">
+                              <CheckCircle className="w-4 h-4 text-green-600 mt-0.5 flex-shrink-0" />
+                              <span className="text-gray-600">{feature}</span>
+                            </div>
+                          ))}
+                          {plan.features.length > 3 && (
+                            <p className="text-xs text-gray-500">+{plan.features.length - 3} funcionalidades</p>
+                          )}
+                        </div>
+                      )}
+
+                      <div className="flex gap-2 pt-4 border-t">
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          className="flex-1"
+                          onClick={() => handleEditPlan(plan)}
+                        >
+                          <Edit className="w-4 h-4 mr-1" />
+                          Editar
+                        </Button>
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          className="text-red-600"
+                          onClick={() => {
+                            if (confirm(`Excluir plano "${plan.name}"?`)) {
+                              deletePlanMutation.mutate(plan.id);
+                            }
+                          }}
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </Button>
+                      </div>
+                    </Card>
+                  ))
+                ) : (
+                  <div className="col-span-full text-center py-12">
+                    <Package className="w-12 h-12 mx-auto mb-3 text-gray-300" />
+                    <p className="text-gray-500 mb-4">Nenhum plano cadastrado</p>
+                    <Button
+                      onClick={() => {
+                        setPlanForm({
+                          name: "",
+                          slug: "",
+                          monthly_price: "",
+                          yearly_price: "",
+                          description: "",
+                          features: [],
+                          is_active: true,
+                          max_barbers: "",
+                          is_popular: false
+                        });
+                        setPlanDialog({ open: true, plan: null });
+                      }}
+                      className="bg-[#C9A227] hover:bg-[#E8D48A] text-[#0A0A0B]"
+                    >
+                      <Plus className="w-4 h-4 mr-2" />
+                      Criar Primeiro Plano
+                    </Button>
+                  </div>
+                )}
+              </div>
+            </Card>
+        )}
+
         {/* Data Management Tab */}
         {activeTab === "data" && (
             <Card className="border-0 shadow-sm p-6">
@@ -1031,9 +1285,11 @@ Obrigado pela preferência!
                 onChange={(e) => setSubscriptionForm(prev => ({ ...prev, plan_slug: e.target.value }))}
                 className="w-full border rounded-md px-3 py-2"
               >
-                <option value="free">Free</option>
-                <option value="basic">Basic - R$ 49,90</option>
-                <option value="pro">Pro - R$ 99,90</option>
+                {plans.map(plan => (
+                  <option key={plan.slug} value={plan.slug}>
+                    {plan.name} - R$ {plan.monthly_price?.toFixed(2)}
+                  </option>
+                ))}
               </select>
             </div>
             <div>
@@ -1069,6 +1325,148 @@ Obrigado pela preferência!
             <Button onClick={handleSaveSubscription} disabled={updateSubscriptionMutation.isPending}>
               {updateSubscriptionMutation.isPending && <Loader2 className="w-4 h-4 animate-spin mr-2" />}
               Salvar
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Create/Edit Plan Dialog */}
+      <Dialog open={planDialog.open} onOpenChange={(open) => !open && setPlanDialog({ open: false, plan: null })}>
+        <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>{planDialog.plan ? "Editar Plano" : "Novo Plano"}</DialogTitle>
+            <DialogDescription>
+              Configure nome, preços, funcionalidades e restrições do plano
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-4">
+            <div className="grid grid-cols-2 gap-4">
+              <div>
+                <Label>Nome do Plano *</Label>
+                <Input
+                  value={planForm.name}
+                  onChange={(e) => setPlanForm(prev => ({ ...prev, name: e.target.value }))}
+                  placeholder="Ex: Básico, Profissional"
+                />
+              </div>
+              <div>
+                <Label>Slug (identificador) *</Label>
+                <Input
+                  value={planForm.slug}
+                  onChange={(e) => setPlanForm(prev => ({ ...prev, slug: e.target.value.toLowerCase().replace(/\s+/g, '_') }))}
+                  placeholder="Ex: basico, profissional"
+                />
+              </div>
+            </div>
+
+            <div>
+              <Label>Descrição</Label>
+              <Input
+                value={planForm.description}
+                onChange={(e) => setPlanForm(prev => ({ ...prev, description: e.target.value }))}
+                placeholder="Breve descrição do plano"
+              />
+            </div>
+
+            <div className="grid grid-cols-2 gap-4">
+              <div>
+                <Label>Preço Mensal (R$) *</Label>
+                <Input
+                  type="number"
+                  step="0.01"
+                  value={planForm.monthly_price}
+                  onChange={(e) => setPlanForm(prev => ({ ...prev, monthly_price: e.target.value }))}
+                  placeholder="0.00"
+                />
+              </div>
+              <div>
+                <Label>Preço Anual (R$)</Label>
+                <Input
+                  type="number"
+                  step="0.01"
+                  value={planForm.yearly_price}
+                  onChange={(e) => setPlanForm(prev => ({ ...prev, yearly_price: e.target.value }))}
+                  placeholder="0.00"
+                />
+              </div>
+            </div>
+
+            <div>
+              <Label>Máximo de Barbeiros</Label>
+              <Input
+                type="number"
+                value={planForm.max_barbers}
+                onChange={(e) => setPlanForm(prev => ({ ...prev, max_barbers: e.target.value }))}
+                placeholder="Deixe vazio para ilimitado"
+              />
+            </div>
+
+            <div>
+              <Label>Funcionalidades Incluídas</Label>
+              <div className="flex gap-2 mb-2">
+                <Input
+                  value={featureInput}
+                  onChange={(e) => setFeatureInput(e.target.value)}
+                  placeholder="Digite uma funcionalidade..."
+                  onKeyPress={(e) => e.key === "Enter" && (e.preventDefault(), handleAddFeature())}
+                />
+                <Button type="button" onClick={handleAddFeature} size="sm">
+                  <Plus className="w-4 h-4" />
+                </Button>
+              </div>
+              <div className="space-y-2 max-h-40 overflow-y-auto">
+                {planForm.features.map((feature, idx) => (
+                  <div key={idx} className="flex items-center justify-between bg-gray-50 rounded px-3 py-2 text-sm">
+                    <div className="flex items-center gap-2">
+                      <CheckCircle className="w-4 h-4 text-green-600" />
+                      <span>{feature}</span>
+                    </div>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => handleRemoveFeature(idx)}
+                      className="text-red-600 h-6 w-6 p-0"
+                    >
+                      ×
+                    </Button>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            <div className="flex items-center gap-4">
+              <label className="flex items-center gap-2 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={planForm.is_active}
+                  onChange={(e) => setPlanForm(prev => ({ ...prev, is_active: e.target.checked }))}
+                  className="w-4 h-4"
+                />
+                <span className="text-sm">Plano Ativo</span>
+              </label>
+              <label className="flex items-center gap-2 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={planForm.is_popular}
+                  onChange={(e) => setPlanForm(prev => ({ ...prev, is_popular: e.target.checked }))}
+                  className="w-4 h-4"
+                />
+                <span className="text-sm">Marcar como Popular</span>
+              </label>
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setPlanDialog({ open: false, plan: null })}>
+              Cancelar
+            </Button>
+            <Button 
+              onClick={handleSavePlan} 
+              disabled={!planForm.name || !planForm.slug || !planForm.monthly_price || createPlanMutation.isPending || updatePlanMutation.isPending}
+              className="bg-[#C9A227] hover:bg-[#E8D48A] text-[#0A0A0B]"
+            >
+              {(createPlanMutation.isPending || updatePlanMutation.isPending) && <Loader2 className="w-4 h-4 animate-spin mr-2" />}
+              {planDialog.plan ? "Atualizar" : "Criar"} Plano
             </Button>
           </DialogFooter>
         </DialogContent>

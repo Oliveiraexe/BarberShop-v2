@@ -10,7 +10,8 @@ import {
   X,
   Shield,
   Database,
-  CreditCard
+  CreditCard,
+  Package
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -21,6 +22,7 @@ const menuItems = [
   { icon: Users, label: "Usuários", page: "SuperAdminDashboard", tab: "users" },
   { icon: Calendar, label: "Agendamentos", page: "SuperAdminDashboard", tab: "bookings" },
   { icon: CreditCard, label: "Assinaturas", page: "SuperAdminDashboard", tab: "subscriptions" },
+  { icon: Package, label: "Planos", page: "SuperAdminDashboard", tab: "plans" },
   { icon: Database, label: "Dados", page: "SuperAdminDashboard", tab: "data" },
   { icon: CreditCard, label: "Pagamentos", page: "SuperAdminPaymentSettings", isPage: true },
   { icon: Shield, label: "Segurança", page: "SecuritySettings", isPage: true },
