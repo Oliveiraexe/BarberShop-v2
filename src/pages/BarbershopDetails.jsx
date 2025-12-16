@@ -24,8 +24,23 @@ import BarberCard from "@/components/ui/BarberCard";
 import ServiceCard from "@/components/ui/ServiceCard";
 import { format } from "date-fns";
 import { ptBR } from "date-fns/locale";
+import AISupport from "@/components/chat/AISupport";
 
 export default function BarbershopDetails() {
+  const [user, setUser] = useState(null);
+
+  useEffect(() => {
+    loadUser();
+  }, []);
+
+  const loadUser = async () => {
+    try {
+      const currentUser = await base44.auth.me();
+      setUser(currentUser);
+    } catch (error) {
+      setUser(null);
+    }
+  };
   const urlParams = new URLSearchParams(window.location.search);
   const barbershopId = urlParams.get("id");
 
@@ -339,6 +354,15 @@ export default function BarbershopDetails() {
 
       {/* Loyalty Program CTA */}
       <LoyaltyProgramBanner barbershopId={barbershopId} />
+
+      {/* AI Support Chat */}
+      {user && (
+        <AISupport 
+          barbershopId={barbershopId} 
+          userId={user.id}
+          userName={user.full_name || user.email}
+        />
+      )}
     </div>
   );
 }

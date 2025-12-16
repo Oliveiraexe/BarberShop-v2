@@ -182,7 +182,7 @@ export default function Layout({ children, currentPageName }) {
                 <DropdownMenu>
                   <DropdownMenuTrigger asChild>
                     <button className={`px-4 py-2 rounded-lg text-sm font-medium transition-all flex items-center gap-2 ${
-                      ["AdminMarketing", "AdminVouchers", "AdminLoyalty"].includes(currentPageName)
+                      ["AdminMarketing", "AdminVouchers", "AdminLoyalty", "AdminReviewAnalysis", "AdminProducts"].includes(currentPageName)
                         ? "bg-[#C9A227] text-[#0A0A0B]"
                         : "text-gray-400 hover:text-white hover:bg-[#1A1A1B]"
                     }`}>
@@ -256,19 +256,20 @@ export default function Layout({ children, currentPageName }) {
                   </span>
                 </Link>
 
-                <Link
-                  to={createPageUrl("AdminReviews")}
-                  className={`px-4 py-2 rounded-lg text-sm font-medium transition-all ${
-                    currentPageName === "AdminReviews"
-                      ? "bg-[#C9A227] text-[#0A0A0B]"
-                      : "text-gray-400 hover:text-white hover:bg-[#1A1A1B]"
-                  }`}
-                >
-                  <span className="flex items-center gap-2">
-                    <Star className="w-4 h-4" />
-                    Avaliações
-                  </span>
-                </Link>
+                {/* Avaliações Dropdown */}
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                    <button className={`px-4 py-2 rounded-lg text-sm font-medium transition-all flex items-center gap-2 ${
+                      ["AdminReviews", "AdminReviewAnalysis", "AdminProducts"].includes(currentPageName)
+                        ? "bg-[#C9A227] text-[#0A0A0B]"
+                        : "text-gray-400 hover:text-white hover:bg-[#1A1A1B]"
+                    }`}>
+                      <Star className="w-4 h-4" />
+                      Mais
+                      <ChevronDown className="w-3 h-3" />
+                    </button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="start" className="w-48">
 
                 {/* Configurações Dropdown */}
                 <DropdownMenu>
