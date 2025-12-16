@@ -27,6 +27,9 @@ import TimeSlotPicker from "@/components/ui/TimeSlotPicker";
 import PaymentStep from "@/components/booking/PaymentStep";
 import NotificationService from "@/components/utils/NotificationService";
 import VoucherInput from "@/components/booking/VoucherInput";
+import SmartBooking from "@/components/booking/SmartBooking";
+import WaitlistFeature from "@/components/booking/WaitlistFeature";
+import { hasFeature } from "@/components/utils/PlanFeatures";
 
 
 const steps = [
@@ -366,6 +369,36 @@ export default function Booking() {
               <h2 className="text-xl sm:text-2xl font-bold text-[#0A0A0B]">Escolha Data e Horário</h2>
               <p className="text-sm sm:text-base text-gray-500 mt-1">Selecione quando deseja ser atendido</p>
             </div>
+
+            {/* Smart Booking - AI Feature */}
+            {hasFeature(barbershop?.subscription_plan, "ai_smart_booking") && (
+              <SmartBooking
+                barbershopId={barbershopId}
+                serviceId={selectedService?.id}
+                serviceDuration={selectedService?.duration}
+                onSelectSlot={(date, time, barberName) => {
+                  const barber = barbers.find(b => b.name === barberName);
+                  if (barber) {
+                    setSelectedBarber(barber);
+                    setSelectedDate(new Date(date));
+                    setSelectedTime(time);
+                    toast.success("Horário selecionado!");
+                  }
+                }}
+              />
+            )}
+
+            {/* Waitlist Feature */}
+            {selectedDate && selectedTime && getBookedSlots().includes(selectedTime) && (
+              <WaitlistFeature
+                barbershopId={barbershopId}
+                userId={user?.id}
+                serviceId={selectedService?.id}
+                serviceName={selectedService?.name}
+                preferredDate={format(selectedDate, "yyyy-MM-dd")}
+                preferredTime={selectedTime}
+              />
+            )}
             
             <div className="grid md:grid-cols-2 gap-4 sm:gap-6">
               <Card className="p-4 border-0 shadow-sm">
