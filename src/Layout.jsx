@@ -270,6 +270,26 @@ export default function Layout({ children, currentPageName }) {
                     </button>
                   </DropdownMenuTrigger>
                   <DropdownMenuContent align="start" className="w-48">
+                    <DropdownMenuItem asChild>
+                      <Link to={createPageUrl("AdminReviews")} className="cursor-pointer">
+                        <Star className="w-4 h-4 mr-2" />
+                        Avaliações
+                      </Link>
+                    </DropdownMenuItem>
+                    <DropdownMenuItem asChild>
+                      <Link to={createPageUrl("AdminReviewAnalysis")} className="cursor-pointer">
+                        <Sparkles className="w-4 h-4 mr-2" />
+                        Análise IA
+                      </Link>
+                    </DropdownMenuItem>
+                    <DropdownMenuItem asChild>
+                      <Link to={createPageUrl("AdminProducts")} className="cursor-pointer">
+                        <Package className="w-4 h-4 mr-2" />
+                        Produtos
+                      </Link>
+                    </DropdownMenuItem>
+                  </DropdownMenuContent>
+                </DropdownMenu>
 
                 {/* Configurações Dropdown */}
                 <DropdownMenu>
