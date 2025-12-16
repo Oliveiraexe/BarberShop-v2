@@ -2,7 +2,7 @@ import React, { useState, useEffect } from "react";
 import { base44 } from "@/api/base44Client";
 import { Link } from "react-router-dom";
 import { createPageUrl } from "@/utils";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { 
   Search, 
   MapPin, 
@@ -12,8 +12,20 @@ import {
   Sparkles,
   Clock,
   Users,
-  Award
+  Award,
+  Trash2
 } from "lucide-react";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
+import { toast } from "sonner";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -22,6 +34,8 @@ import BarbershopCard from "@/components/ui/BarbershopCard";
 export default function Home() {
   const [searchQuery, setSearchQuery] = useState("");
   const [user, setUser] = useState(null);
+  const [deleteDialog, setDeleteDialog] = useState({ open: false, barbershop: null });
+  const queryClient = useQueryClient();
 
   useEffect(() => {
     loadUser();
@@ -40,6 +54,28 @@ export default function Home() {
     queryKey: ["barbershops"],
     queryFn: () => base44.entities.Barbershop.filter({ is_active: true }),
   });
+
+  const deleteMutation = useMutation({
+    mutationFn: (barbershopId) => base44.entities.Barbershop.delete(barbershopId),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["barbershops"] });
+      toast.success("Barbearia excluída com sucesso!");
+      setDeleteDialog({ open: false, barbershop: null });
+    },
+    onError: () => {
+      toast.error("Erro ao excluir barbearia");
+    },
+  });
+
+  const handleDelete = (barbershop) => {
+    setDeleteDialog({ open: true, barbershop });
+  };
+
+  const confirmDelete = () => {
+    if (deleteDialog.barbershop) {
+      deleteMutation.mutate(deleteDialog.barbershop.id);
+    }
+  };
 
   const filteredBarbershops = barbershops.filter(b => 
     b.name?.toLowerCase().includes(searchQuery.toLowerCase()) ||
@@ -186,7 +222,17 @@ export default function Home() {
           ) : filteredBarbershops.length > 0 ? (
             <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-6">
               {filteredBarbershops.map((barbershop) => (
-                <BarbershopCard key={barbershop.id} barbershop={barbershop} />
+                <div key={barbershop.id} className="relative group">
+                  <BarbershopCard barbershop={barbershop} />
+                  {user?.is_super_admin && (
+                    <button
+                      onClick={() => handleDelete(barbershop)}
+                      className="absolute top-2 right-2 p-2 bg-red-600 hover:bg-red-700 text-white rounded-lg opacity-0 group-hover:opacity-100 transition-opacity shadow-lg"
+                    >
+                      <Trash2 className="w-4 h-4" />
+                    </button>
+                  )}
+                </div>
               ))}
             </div>
           ) : (
@@ -249,6 +295,28 @@ export default function Home() {
           </div>
         </div>
       </footer>
-    </div>
-  );
-}
+
+      {/* Delete Confirmation Dialog */}
+      <AlertDialog open={deleteDialog.open} onOpenChange={(open) => !open && setDeleteDialog({ open: false, barbershop: null })}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Excluir Barbearia</AlertDialogTitle>
+            <AlertDialogDescription>
+              Tem certeza que deseja excluir "{deleteDialog.barbershop?.name}"? 
+              Esta ação não pode ser desfeita e todos os dados relacionados (barbeiros, serviços, agendamentos) serão perdidos.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancelar</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={confirmDelete}
+              className="bg-red-600 hover:bg-red-700"
+            >
+              Excluir
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+      </div>
+      );
+      }

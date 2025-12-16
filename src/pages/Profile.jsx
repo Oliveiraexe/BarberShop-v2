@@ -1,5 +1,8 @@
 import React, { useState, useEffect } from "react";
 import { base44 } from "@/api/base44Client";
+import { Link } from "react-router-dom";
+import { createPageUrl } from "@/utils";
+import { useQuery } from "@tanstack/react-query";
 import { 
   User, 
   Mail, 
@@ -7,7 +10,10 @@ import {
   Camera,
   Save,
   Loader2,
-  LogOut
+  LogOut,
+  Scissors,
+  Star,
+  MapPin
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -15,6 +21,7 @@ import { Label } from "@/components/ui/label";
 import { Card } from "@/components/ui/card";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { toast } from "sonner";
+import BarbershopCard from "@/components/ui/BarbershopCard";
 
 export default function Profile() {
   const [user, setUser] = useState(null);
@@ -73,6 +80,12 @@ export default function Profile() {
       toast.error("Erro ao carregar imagem");
     }
   };
+
+  // Fetch all active barbershops
+  const { data: barbershops = [] } = useQuery({
+    queryKey: ["allBarbershops"],
+    queryFn: () => base44.entities.Barbershop.filter({ is_active: true }, "-created_date"),
+  });
 
   if (isLoading) {
     return (
@@ -188,6 +201,30 @@ export default function Profile() {
             </div>
           </form>
         </Card>
+
+        {/* Barbearias em Destaque */}
+        {barbershops.length > 0 && (
+          <Card className="p-6 border-0 shadow-sm mt-8">
+            <h2 className="text-xl font-bold mb-4">Barbearias em Destaque</h2>
+            <p className="text-gray-500 mb-6">
+              Confira as melhores barbearias cadastradas na plataforma
+            </p>
+            <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
+              {barbershops.slice(0, 6).map((barbershop) => (
+                <BarbershopCard key={barbershop.id} barbershop={barbershop} />
+              ))}
+            </div>
+            {barbershops.length > 6 && (
+              <div className="mt-6 text-center">
+                <Link to={createPageUrl("AllBarbershops")}>
+                  <Button variant="outline" className="border-[#C9A227] text-[#C9A227] hover:bg-[#C9A227] hover:text-[#0A0A0B]">
+                    Ver todas as barbearias
+                  </Button>
+                </Link>
+              </div>
+            )}
+          </Card>
+        )}
       </div>
     </div>
   );
