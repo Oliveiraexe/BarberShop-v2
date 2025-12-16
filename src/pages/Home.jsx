@@ -59,6 +59,7 @@ export default function Home() {
   const { data: barbershops = [], isLoading } = useQuery({
     queryKey: ["barbershops"],
     queryFn: async () => {
+      // 🔄 MIGRAÇÃO SUPABASE: Substituir por entities.Barbershop.filter({ is_active: true })
       const shops = await base44.entities.Barbershop.filter({ is_active: true });
       // Adicionar coordenadas mockadas para demonstração (latitude/longitude)
       return shops.map(shop => ({
@@ -73,11 +74,13 @@ export default function Home() {
 
   const { data: favorites = [] } = useQuery({
     queryKey: ["favorites", user?.id],
+    // 🔄 MIGRAÇÃO SUPABASE: Substituir por entities.FavoriteBarbershop.filter()
     queryFn: () => base44.entities.FavoriteBarbershop.filter({ user_id: user.id }),
     enabled: !!user,
   });
 
   const deleteMutation = useMutation({
+    // 🔄 MIGRAÇÃO SUPABASE: Substituir por entities.Barbershop.delete()
     mutationFn: (barbershopId) => base44.entities.Barbershop.delete(barbershopId),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["barbershops"] });

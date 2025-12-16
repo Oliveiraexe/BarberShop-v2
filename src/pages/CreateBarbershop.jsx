@@ -47,6 +47,7 @@ export default function CreateBarbershop() {
 
   const loadUser = async () => {
     try {
+      // 🔄 MIGRAÇÃO SUPABASE: Substituir por authService.getCurrentUser()
       const currentUser = await base44.auth.me();
       setUser(currentUser);
       
@@ -85,6 +86,7 @@ export default function CreateBarbershop() {
     try {
       // 1. Gerar descrição com IA
       toast.loading("🤖 Gerando descrição...", { id: loadingToast });
+      // 🔄 MIGRAÇÃO SUPABASE: Substituir por aiService.invokeLLM() usando OpenAI - Ver Passo 8
       const descriptionResponse = await base44.integrations.Core.InvokeLLM({
         prompt: `Crie uma descrição profissional e atraente para uma barbearia chamada "${formData.name}". 
         A descrição deve ter 2-3 frases, ser convidativa e destacar qualidade, profissionalismo e atendimento.
@@ -98,6 +100,7 @@ export default function CreateBarbershop() {
 
       // 2. Gerar Logo com IA
       toast.loading("🤖 Gerando logo profissional...", { id: loadingToast });
+      // 🔄 MIGRAÇÃO SUPABASE: Substituir por aiService.generateImage() usando DALL-E
       const logoResponse = await base44.integrations.Core.GenerateImage({
         prompt: `Professional modern barber shop logo for "${formData.name}", minimalist design, sharp scissors and comb icon, gold and black colors, clean background, high quality, business logo style`,
       });
@@ -147,6 +150,7 @@ export default function CreateBarbershop() {
     const loadingToast = toast.loading("Enviando imagem...");
 
     try {
+      // 🔄 MIGRAÇÃO SUPABASE: Substituir por uploadFile() usando Storage API
       const { file_url } = await base44.integrations.Core.UploadFile({ file });
       setFormData(prev => ({ ...prev, [field]: file_url }));
       toast.success("✅ Imagem carregada com sucesso!", { id: loadingToast });
@@ -220,9 +224,11 @@ export default function CreateBarbershop() {
         total_reviews: 0
       };
 
+      // 🔄 MIGRAÇÃO SUPABASE: Substituir por entities.Barbershop.create()
       await base44.entities.Barbershop.create(barbershopData);
       
       // Atualizar tipo de conta do usuário para dono de barbearia
+      // 🔄 MIGRAÇÃO SUPABASE: Substituir por authService.updateMe()
       await base44.auth.updateMe({ 
         account_type: "barbershop_owner"
       });

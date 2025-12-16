@@ -39,6 +39,7 @@ export default function Profile() {
 
   const loadUser = async () => {
     try {
+      // 🔄 MIGRAÇÃO SUPABASE: Substituir por authService.getCurrentUser()
       const currentUser = await base44.auth.me();
       setUser(currentUser);
       setFormData({
@@ -58,6 +59,7 @@ export default function Profile() {
     setIsSaving(true);
 
     try {
+      // 🔄 MIGRAÇÃO SUPABASE: Substituir por authService.updateMe(formData)
       await base44.auth.updateMe(formData);
       toast.success("Perfil atualizado com sucesso!");
       loadUser();
