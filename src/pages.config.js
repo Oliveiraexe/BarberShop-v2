@@ -39,6 +39,7 @@ import AdminProducts from './pages/AdminProducts';
 import AdminReviewAnalysis from './pages/AdminReviewAnalysis';
 import DocumentacaoSistema from './pages/DocumentacaoSistema';
 import InstalacaoExterna from './pages/InstalacaoExterna';
+import EstruturaBancoDados from './pages/EstruturaBancoDados';
 import __Layout from './Layout.jsx';
 
 
@@ -84,6 +85,7 @@ export const PAGES = {
     "AdminReviewAnalysis": AdminReviewAnalysis,
     "DocumentacaoSistema": DocumentacaoSistema,
     "InstalacaoExterna": InstalacaoExterna,
+    "EstruturaBancoDados": EstruturaBancoDados,
 }
 
 export const pagesConfig = {
