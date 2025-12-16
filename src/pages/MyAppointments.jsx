@@ -36,6 +36,7 @@ export default function MyAppointments() {
 
   const loadUser = async () => {
     try {
+      // 🔄 MIGRAÇÃO SUPABASE: Substituir por authService.getCurrentUser()
       const currentUser = await base44.auth.me();
       setUser(currentUser);
     } catch (error) {

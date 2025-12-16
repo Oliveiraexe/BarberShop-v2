@@ -50,9 +50,13 @@ export default function Layout({ children, currentPageName }) {
 
   const loadUser = async () => {
     try {
+      // 🔄 MIGRAÇÃO SUPABASE: Substituir por authService.getCurrentUser()
+      // Ver documentação em: pages/MigracaoSupabase > APIs > Autenticação
       const currentUser = await base44.auth.me();
       setUser(currentUser);
       
+      // 🔄 MIGRAÇÃO SUPABASE: Substituir por entities.Barbershop.filter()
+      // Ver documentação em: pages/MigracaoSupabase > APIs > Entidades - CRUD
       const barbershops = await base44.entities.Barbershop.filter({ owner_id: currentUser.id });
       if (barbershops.length > 0) {
         setUserBarbershop(barbershops[0]);
@@ -63,6 +67,7 @@ export default function Layout({ children, currentPageName }) {
   };
 
   const handleLogout = async () => {
+    // 🔄 MIGRAÇÃO SUPABASE: Substituir por authService.logout()
     await base44.auth.logout();
   };
 
