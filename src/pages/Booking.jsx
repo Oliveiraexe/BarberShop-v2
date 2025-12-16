@@ -199,7 +199,7 @@ export default function Booking() {
         time: selectedTime,
         end_time: calculateEndTime(selectedTime, selectedService.duration),
         notes: notes,
-        status: "pending",
+        status: "confirmed",
         ...(payment || {})
       };
 
