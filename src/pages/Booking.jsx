@@ -12,8 +12,7 @@ import {
   ChevronRight,
   Check,
   Loader2,
-  MapPin,
-  Shield
+  MapPin
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -28,7 +27,7 @@ import TimeSlotPicker from "@/components/ui/TimeSlotPicker";
 import PaymentStep from "@/components/booking/PaymentStep";
 import NotificationService from "@/components/utils/NotificationService";
 import VoucherInput from "@/components/booking/VoucherInput";
-import { useRecaptcha } from "@/components/utils/useRecaptcha";
+
 
 const steps = [
   { id: 1, title: "Serviço", icon: Scissors },
@@ -39,7 +38,6 @@ const steps = [
 
 export default function Booking() {
   const navigate = useNavigate();
-  const { verifyRecaptcha } = useRecaptcha();
   const urlParams = new URLSearchParams(window.location.search);
   const barbershopId = urlParams.get("barbershop");
 
@@ -183,14 +181,6 @@ export default function Booking() {
     setIsSubmitting(true);
     
     try {
-      // VERIFICAÇÃO DE CAPTCHA
-      const captchaValid = await verifyRecaptcha("create_appointment");
-      if (!captchaValid) {
-        toast.error("Verificação de segurança falhou. Tente novamente.");
-        setIsSubmitting(false);
-        return;
-      }
-
       const appointmentData = {
         barbershop_id: barbershopId,
         barber_id: selectedBarber.id,
@@ -542,11 +532,7 @@ export default function Booking() {
               </div>
             </Card>
 
-            {/* reCAPTCHA Badge Info */}
-            <p className="text-xs text-gray-500 text-center flex items-center justify-center gap-1">
-              <Shield className="w-3 h-3" />
-              Protegido por reCAPTCHA v3
-            </p>
+
           </div>
         )}
 
