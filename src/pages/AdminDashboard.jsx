@@ -15,7 +15,10 @@ import {
   AlertCircle,
   CheckCircle,
   Plus,
-  Loader2
+  Loader2,
+  Sparkles,
+  MessageSquare,
+  Package
 } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -278,6 +281,55 @@ export default function AdminDashboard() {
                   </div>
                   <span className="font-semibold">{monthAppointments.length} agend.</span>
                 </div>
+              </div>
+            </Card>
+
+            {/* IA Features - Quick Access */}
+            <Card className="p-6 border-0 shadow-sm bg-gradient-to-br from-purple-50 to-pink-50 border-2 border-purple-200">
+              <div className="flex items-center gap-2 mb-4">
+                <Sparkles className="w-5 h-5 text-purple-600" />
+                <h2 className="text-lg font-semibold text-purple-900">Recursos de IA</h2>
+              </div>
+              <div className="space-y-2">
+                <Link to={createPageUrl("AdminMarketing")} className="flex items-center justify-between p-3 bg-white rounded-lg hover:shadow-md transition-shadow">
+                  <div className="flex items-center gap-3">
+                    <div className="w-8 h-8 rounded-lg bg-purple-100 flex items-center justify-center">
+                      <Sparkles className="w-4 h-4 text-purple-600" />
+                    </div>
+                    <span className="text-sm font-medium">Marketing Automático</span>
+                  </div>
+                  <ChevronRight className="w-4 h-4 text-gray-400" />
+                </Link>
+                
+                <Link to={createPageUrl("AdminReviewAnalysis")} className="flex items-center justify-between p-3 bg-white rounded-lg hover:shadow-md transition-shadow">
+                  <div className="flex items-center gap-3">
+                    <div className="w-8 h-8 rounded-lg bg-pink-100 flex items-center justify-center">
+                      <MessageSquare className="w-4 h-4 text-pink-600" />
+                    </div>
+                    <span className="text-sm font-medium">Análise de Avaliações</span>
+                  </div>
+                  <ChevronRight className="w-4 h-4 text-gray-400" />
+                </Link>
+                
+                <Link to={createPageUrl("AdminProducts")} className="flex items-center justify-between p-3 bg-white rounded-lg hover:shadow-md transition-shadow">
+                  <div className="flex items-center gap-3">
+                    <div className="w-8 h-8 rounded-lg bg-blue-100 flex items-center justify-center">
+                      <Package className="w-4 h-4 text-blue-600" />
+                    </div>
+                    <span className="text-sm font-medium">Estoque Inteligente</span>
+                  </div>
+                  <ChevronRight className="w-4 h-4 text-gray-400" />
+                </Link>
+                
+                <Link to={createPageUrl("AdminBarberInsights")} className="flex items-center justify-between p-3 bg-white rounded-lg hover:shadow-md transition-shadow">
+                  <div className="flex items-center gap-3">
+                    <div className="w-8 h-8 rounded-lg bg-indigo-100 flex items-center justify-center">
+                      <TrendingUp className="w-4 h-4 text-indigo-600" />
+                    </div>
+                    <span className="text-sm font-medium">Insights de Barbeiros</span>
+                  </div>
+                  <ChevronRight className="w-4 h-4 text-gray-400" />
+                </Link>
               </div>
             </Card>
 
