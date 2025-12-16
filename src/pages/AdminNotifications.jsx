@@ -159,6 +159,30 @@ export default function AdminNotifications() {
       </div>
 
       <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+        {/* Alert Info */}
+        <Card className="p-6 mb-8 border-2 border-blue-200 bg-blue-50">
+          <div className="flex gap-4">
+            <div className="w-12 h-12 rounded-xl bg-blue-600 flex items-center justify-center flex-shrink-0">
+              <Mail className="w-6 h-6 text-white" />
+            </div>
+            <div>
+              <h3 className="font-semibold text-blue-900 mb-2">📧 Sistema de Notificações Ativo</h3>
+              <p className="text-blue-800 text-sm mb-3">
+                <strong>Email:</strong> Funcionando normalmente - emails são enviados automaticamente quando ativados. <br/>
+                <strong>SMS/WhatsApp/Push:</strong> Serão liberados em breve com integração direta.
+              </p>
+              <div className="bg-white rounded-lg p-3 text-sm text-gray-700">
+                <p className="font-semibold mb-1">✅ Configuração Rápida (3 passos):</p>
+                <ol className="list-decimal list-inside space-y-1">
+                  <li>Ative o canal <strong>E-mail</strong> na aba "Canais"</li>
+                  <li>Configure quais alertas enviar nas abas "Cliente" e "Barbeiro"</li>
+                  <li>Clique em <strong>Salvar</strong> - pronto! Seus clientes receberão notificações automaticamente</li>
+                </ol>
+              </div>
+            </div>
+          </div>
+        </Card>
+
         <Tabs defaultValue="channels">
           <TabsList className="mb-6">
             <TabsTrigger value="channels">Canais</TabsTrigger>

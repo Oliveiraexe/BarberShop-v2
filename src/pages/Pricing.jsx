@@ -146,17 +146,25 @@ export default function Pricing() {
                 ))}
               </ul>
 
-              <Link to={createPageUrl("CreateBarbershop")}>
-                <Button
-                  className={`w-full ${
-                    plan.popular
-                      ? "bg-[#C9A227] hover:bg-[#E8D48A] text-[#0A0A0B]"
-                      : "bg-[#0A0A0B] hover:bg-[#1A1A1B] text-white"
-                  }`}
-                >
-                  {plan.price === 0 ? "Começar Grátis" : "Escolher Plano"}
-                </Button>
-              </Link>
+              {plan.price === 0 ? (
+                <Link to={createPageUrl("CreateBarbershop")}>
+                  <Button className="w-full bg-[#0A0A0B] hover:bg-[#1A1A1B] text-white">
+                    Começar Grátis
+                  </Button>
+                </Link>
+              ) : (
+                <Link to={createPageUrl(`Checkout?plan=${plan.id}`)}>
+                  <Button
+                    className={`w-full ${
+                      plan.popular
+                        ? "bg-[#C9A227] hover:bg-[#E8D48A] text-[#0A0A0B]"
+                        : "bg-[#0A0A0B] hover:bg-[#1A1A1B] text-white"
+                    }`}
+                  >
+                    Assinar Agora
+                  </Button>
+                </Link>
+              )}
             </Card>
           ))}
         </div>
