@@ -25,6 +25,7 @@ import InitializeDemo from './pages/InitializeDemo';
 import AllBarbershops from './pages/AllBarbershops';
 import SuperAdminDashboard from './pages/SuperAdminDashboard';
 import AdminProfile from './pages/AdminProfile';
+import Checkout from './pages/Checkout';
 import __Layout from './Layout.jsx';
 
 
@@ -56,6 +57,7 @@ export const PAGES = {
     "AllBarbershops": AllBarbershops,
     "SuperAdminDashboard": SuperAdminDashboard,
     "AdminProfile": AdminProfile,
+    "Checkout": Checkout,
 }
 
 export const pagesConfig = {
