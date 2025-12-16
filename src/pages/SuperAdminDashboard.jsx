@@ -111,7 +111,13 @@ export default function SuperAdminDashboard() {
 
   const { data: appointments = [] } = useQuery({
     queryKey: ["allAppointments"],
-    queryFn: () => base44.entities.Appointment.list("-created_date", 200),
+    queryFn: () => base44.entities.Appointment.list("-created_date", 500),
+    enabled: !!user,
+  });
+
+  const { data: subscriptions = [] } = useQuery({
+    queryKey: ["allSubscriptions"],
+    queryFn: () => base44.entities.Subscription.list(),
     enabled: !!user,
   });
 
@@ -202,34 +208,93 @@ export default function SuperAdminDashboard() {
     return shop?.name || "N/A";
   };
 
+  // Calcular estatísticas detalhadas
+  const activeBarbershops = barbershops.filter(b => b.is_active);
+  const barbershopOwners = barbershops.map(b => b.owner_id).filter((v, i, a) => a.indexOf(v) === i).length;
+  const activeSubscriptions = subscriptions.filter(s => s.status === "active").length;
+  
+  // Calcular clientes únicos (somando de todos appointments)
+  const uniqueClients = [...new Set(appointments.map(a => a.client_id))].length;
+  
+  // Calcular receita total de agendamentos completados
+  const completedAppointments = appointments.filter(a => a.status === "completed");
+  const totalRevenue = completedAppointments.reduce((sum, a) => sum + (a.service_price || 0), 0);
+  
+  // Receita mensal de assinaturas
+  const monthlySubscriptionRevenue = subscriptions
+    .filter(s => s.status === "active")
+    .reduce((sum, s) => {
+      const plans = { basic: 49.90, pro: 99.90 };
+      return sum + (plans[s.plan_slug] || 0);
+    }, 0);
+
   const stats = [
     {
       icon: Building2,
-      label: "Total Barbearias",
-      value: barbershops.length,
+      label: "Barbearias Ativas",
+      value: activeBarbershops.length,
+      subValue: `${barbershops.length} total`,
       color: "text-blue-600",
       bg: "bg-blue-100"
     },
     {
       icon: Users,
-      label: "Total Usuários",
-      value: users.length,
-      color: "text-green-600",
-      bg: "bg-green-100"
-    },
-    {
-      icon: TrendingUp,
-      label: "Agendamentos",
-      value: appointments.length,
+      label: "Donos de Barbearias",
+      value: barbershopOwners,
+      subValue: `${activeSubscriptions} com plano ativo`,
       color: "text-purple-600",
       bg: "bg-purple-100"
     },
     {
+      icon: Users,
+      label: "Clientes Únicos",
+      value: uniqueClients,
+      subValue: `${users.length} usuários totais`,
+      color: "text-green-600",
+      bg: "bg-green-100"
+    },
+    {
+      icon: Calendar,
+      label: "Total Agendamentos",
+      value: appointments.length,
+      subValue: `${completedAppointments.length} finalizados`,
+      color: "text-orange-600",
+      bg: "bg-orange-100"
+    }
+  ];
+
+  const revenueStats = [
+    {
       icon: DollarSign,
-      label: "Barbearias Ativas",
-      value: barbershops.filter(b => b.is_active).length,
+      label: "Receita de Serviços",
+      value: `R$ ${totalRevenue.toFixed(2)}`,
+      subValue: `${completedAppointments.length} agendamentos`,
+      color: "text-emerald-600",
+      bg: "bg-emerald-100"
+    },
+    {
+      icon: TrendingUp,
+      label: "Receita Mensal (Assinaturas)",
+      value: `R$ ${monthlySubscriptionRevenue.toFixed(2)}`,
+      subValue: `${activeSubscriptions} planos ativos`,
       color: "text-[#C9A227]",
       bg: "bg-[#C9A227]/10"
+    },
+    {
+      icon: DollarSign,
+      label: "Receita Total Estimada",
+      value: `R$ ${(totalRevenue + monthlySubscriptionRevenue).toFixed(2)}`,
+      subValue: "Serviços + Assinaturas",
+      color: "text-blue-600",
+      bg: "bg-blue-100"
+    },
+    {
+      icon: TrendingUp,
+      label: "Ticket Médio",
+      value: `R$ ${completedAppointments.length > 0 ? (totalRevenue / completedAppointments.length).toFixed(2) : "0.00"}`,
+      subValue: "Por agendamento",
+      color: "text-purple-600",
+      bg: "bg-purple-100"
     }
   ];
 
@@ -279,21 +344,50 @@ export default function SuperAdminDashboard() {
       </div>
 
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
-        {/* Stats */}
-        <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">
-          {stats.map((stat, idx) => (
-            <Card key={idx} className="p-6 border-0 shadow-sm">
-              <div className="flex items-center gap-4">
-                <div className={`w-12 h-12 rounded-xl ${stat.bg} flex items-center justify-center`}>
-                  <stat.icon className={`w-6 h-6 ${stat.color}`} />
+        {/* Stats Gerais */}
+        <div className="mb-6">
+          <h2 className="text-lg font-semibold text-gray-700 mb-3">📊 Visão Geral do Sistema</h2>
+          <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            {stats.map((stat, idx) => (
+              <Card key={idx} className="p-5 border-0 shadow-sm hover:shadow-md transition-shadow">
+                <div className="flex items-center gap-3 mb-2">
+                  <div className={`w-10 h-10 rounded-lg ${stat.bg} flex items-center justify-center flex-shrink-0`}>
+                    <stat.icon className={`w-5 h-5 ${stat.color}`} />
+                  </div>
+                  <div className="flex-1 min-w-0">
+                    <p className="text-2xl font-bold">{stat.value}</p>
+                  </div>
                 </div>
-                <div>
-                  <p className="text-2xl font-bold">{stat.value}</p>
-                  <p className="text-sm text-gray-500">{stat.label}</p>
+                <p className="text-sm font-medium text-gray-700">{stat.label}</p>
+                {stat.subValue && (
+                  <p className="text-xs text-gray-500 mt-1">{stat.subValue}</p>
+                )}
+              </Card>
+            ))}
+          </div>
+        </div>
+
+        {/* Stats Financeiros */}
+        <div className="mb-8">
+          <h2 className="text-lg font-semibold text-gray-700 mb-3">💰 Análise Financeira</h2>
+          <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            {revenueStats.map((stat, idx) => (
+              <Card key={idx} className="p-5 border-0 shadow-sm hover:shadow-md transition-shadow bg-gradient-to-br from-white to-gray-50">
+                <div className="flex items-center gap-3 mb-2">
+                  <div className={`w-10 h-10 rounded-lg ${stat.bg} flex items-center justify-center flex-shrink-0`}>
+                    <stat.icon className={`w-5 h-5 ${stat.color}`} />
+                  </div>
+                  <div className="flex-1 min-w-0">
+                    <p className="text-xl font-bold">{stat.value}</p>
+                  </div>
                 </div>
-              </div>
-            </Card>
-          ))}
+                <p className="text-sm font-medium text-gray-700">{stat.label}</p>
+                {stat.subValue && (
+                  <p className="text-xs text-gray-500 mt-1">{stat.subValue}</p>
+                )}
+              </Card>
+            ))}
+          </div>
         </div>
 
         {/* Content based on activeTab */}
