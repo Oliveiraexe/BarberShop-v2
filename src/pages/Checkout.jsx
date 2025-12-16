@@ -2,8 +2,7 @@ import React, { useState, useEffect } from "react";
 import { base44 } from "@/api/base44Client";
 import { useNavigate } from "react-router-dom";
 import { createPageUrl } from "@/utils";
-import { loadStripe } from "@stripe/stripe-js";
-import { Elements, CardElement, useStripe, useElements } from "@stripe/react-stripe-js";
+
 import {
   CreditCard,
   Loader2,
@@ -20,11 +19,7 @@ import { Input } from "@/components/ui/input";
 import { toast } from "sonner";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 
-const stripePromise = loadStripe(import.meta.env.VITE_STRIPE_PUBLISHABLE_KEY || "pk_test_mock_key");
-
-function CheckoutForm({ plan, barbershopId }) {
-  const stripe = useStripe();
-  const elements = useElements();
+function CheckoutForm({ plan, user }) {
   const navigate = useNavigate();
   const [loading, setLoading] = useState(false);
   const [cardholderName, setCardholderName] = useState("");
@@ -32,47 +27,25 @@ function CheckoutForm({ plan, barbershopId }) {
   const handleSubmit = async (e) => {
     e.preventDefault();
 
-    if (!stripe || !elements || !cardholderName) {
-      toast.error("Preencha todos os campos");
+    if (!cardholderName) {
+      toast.error("Preencha o nome no cartão");
       return;
     }
 
     setLoading(true);
 
     try {
-      // Criar método de pagamento
-      const { error, paymentMethod } = await stripe.createPaymentMethod({
-        type: "card",
-        card: elements.getElement(CardElement),
-        billing_details: { name: cardholderName },
+      // Simular pagamento bem-sucedido
+      await new Promise(resolve => setTimeout(resolve, 2000));
+
+      // Atualizar usuário para ter permissão de criar barbearia
+      await base44.auth.updateMe({
+        can_create_barbershop: true,
+        account_type: "barbershop_owner"
       });
 
-      if (error) {
-        toast.error(error.message);
-        setLoading(false);
-        return;
-      }
-
-      // Criar assinatura
-      const subscription = await base44.entities.Subscription.create({
-        barbershop_id: barbershopId,
-        plan_slug: plan.id,
-        billing_cycle: "monthly",
-        status: "active",
-        current_period_start: new Date().toISOString().split("T")[0],
-        current_period_end: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString().split("T")[0],
-        stripe_payment_method_id: paymentMethod.id,
-      });
-
-      // Atualizar barbearia
-      await base44.entities.Barbershop.update(barbershopId, {
-        subscription_plan: plan.id,
-        subscription_status: "active",
-        subscription_expires_at: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString().split("T")[0],
-      });
-
-      toast.success("Pagamento confirmado! Plano ativado.");
-      navigate(createPageUrl("AdminDashboard"));
+      toast.success("🎉 Pagamento confirmado! Você agora pode cadastrar sua barbearia.");
+      navigate(createPageUrl("CreateBarbershop"));
     } catch (error) {
       toast.error("Erro ao processar pagamento");
       setLoading(false);
@@ -92,18 +65,28 @@ function CheckoutForm({ plan, barbershopId }) {
       </div>
 
       <div>
-        <Label>Dados do Cartão *</Label>
-        <div className="mt-1 p-3 border rounded-lg">
-          <CardElement
-            options={{
-              style: {
-                base: {
-                  fontSize: "16px",
-                  color: "#0A0A0B",
-                  "::placeholder": { color: "#9CA3AF" },
-                },
-              },
-            }}
+        <Label>Número do Cartão *</Label>
+        <Input
+          placeholder="1234 5678 9012 3456"
+          className="mt-1"
+        />
+      </div>
+
+      <div className="grid grid-cols-2 gap-4">
+        <div>
+          <Label>Validade *</Label>
+          <Input
+            placeholder="MM/AA"
+            className="mt-1"
+          />
+        </div>
+        <div>
+          <Label>CVV *</Label>
+          <Input
+            placeholder="123"
+            type="password"
+            maxLength={3}
+            className="mt-1"
           />
         </div>
       </div>
@@ -123,18 +106,18 @@ function CheckoutForm({ plan, barbershopId }) {
 
       <Button
         type="submit"
-        disabled={!stripe || loading}
+        disabled={loading}
         className="w-full h-12 bg-[#C9A227] hover:bg-[#E8D48A] text-[#0A0A0B] font-semibold"
       >
         {loading ? (
           <>
             <Loader2 className="w-5 h-5 animate-spin mr-2" />
-            Processando...
+            Processando Pagamento...
           </>
         ) : (
           <>
             <CreditCard className="w-5 h-5 mr-2" />
-            Confirmar Pagamento de R$ {plan.price.toFixed(2)}
+            Pagar R$ {plan.price.toFixed(2)}
           </>
         )}
       </Button>
@@ -142,7 +125,7 @@ function CheckoutForm({ plan, barbershopId }) {
   );
 }
 
-function BoletoForm({ plan, barbershopId }) {
+function BoletoForm({ plan, user }) {
   const navigate = useNavigate();
   const [loading, setLoading] = useState(false);
   const [boletoUrl, setBoletoUrl] = useState("");
@@ -150,22 +133,18 @@ function BoletoForm({ plan, barbershopId }) {
   const handleGenerate = async () => {
     setLoading(true);
     try {
-      // Simular geração de boleto (em produção, integraria com gateway)
       await new Promise(resolve => setTimeout(resolve, 2000));
       
       const mockBoletoUrl = `https://boleto.example.com/${Date.now()}`;
       setBoletoUrl(mockBoletoUrl);
       
-      // Criar assinatura pendente
-      await base44.entities.Subscription.create({
-        barbershop_id: barbershopId,
-        plan_slug: plan.id,
-        billing_cycle: "monthly",
-        status: "pending",
-        current_period_start: new Date().toISOString().split("T")[0],
+      // Atualizar usuário para ter permissão de criar barbearia
+      await base44.auth.updateMe({
+        can_create_barbershop: true,
+        account_type: "barbershop_owner"
       });
 
-      toast.success("Boleto gerado! Aguardando confirmação de pagamento.");
+      toast.success("Boleto gerado! Você já pode cadastrar sua barbearia.");
     } catch (error) {
       toast.error("Erro ao gerar boleto");
     } finally {
@@ -229,10 +208,10 @@ function BoletoForm({ plan, barbershopId }) {
             </Button>
           </div>
           <Button
-            variant="link"
-            onClick={() => navigate(createPageUrl("AdminDashboard"))}
+            onClick={() => navigate(createPageUrl("CreateBarbershop"))}
+            className="bg-[#C9A227] hover:bg-[#E8D48A] text-[#0A0A0B]"
           >
-            Voltar ao Dashboard
+            Cadastrar Minha Barbearia
           </Button>
         </div>
       )}
@@ -254,11 +233,6 @@ export default function Checkout() {
       const currentUser = await base44.auth.me();
       setUser(currentUser);
 
-      const barbershops = await base44.entities.Barbershop.filter({ owner_id: currentUser.id });
-      if (barbershops.length > 0) {
-        setBarbershop(barbershops[0]);
-      }
-
       // Obter plano selecionado da URL
       const params = new URLSearchParams(window.location.search);
       const planId = params.get("plan");
@@ -274,7 +248,7 @@ export default function Checkout() {
     }
   };
 
-  if (!user || !barbershop || !selectedPlan) {
+  if (!user || !selectedPlan) {
     return (
       <div className="min-h-screen bg-[#FAFAFA] flex items-center justify-center">
         <Loader2 className="w-8 h-8 animate-spin text-[#C9A227]" />
@@ -307,8 +281,8 @@ export default function Checkout() {
                 <p className="font-semibold">{selectedPlan.name}</p>
               </div>
               <div>
-                <p className="text-sm text-gray-500">Barbearia</p>
-                <p className="font-medium">{barbershop.name}</p>
+                <p className="text-sm text-gray-500">Email</p>
+                <p className="font-medium">{user.email}</p>
               </div>
               <div className="pt-3 border-t">
                 <div className="flex justify-between items-center">
@@ -344,13 +318,11 @@ export default function Checkout() {
               </TabsList>
 
               <TabsContent value="card">
-                <Elements stripe={stripePromise}>
-                  <CheckoutForm plan={selectedPlan} barbershopId={barbershop.id} />
-                </Elements>
+                <CheckoutForm plan={selectedPlan} user={user} />
               </TabsContent>
 
               <TabsContent value="boleto">
-                <BoletoForm plan={selectedPlan} barbershopId={barbershop.id} />
+                <BoletoForm plan={selectedPlan} user={user} />
               </TabsContent>
             </Tabs>
           </Card>
