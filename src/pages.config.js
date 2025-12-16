@@ -38,6 +38,7 @@ import ClientProfile from './pages/ClientProfile';
 import AdminProducts from './pages/AdminProducts';
 import AdminReviewAnalysis from './pages/AdminReviewAnalysis';
 import DocumentacaoSistema from './pages/DocumentacaoSistema';
+import InstalacaoExterna from './pages/InstalacaoExterna';
 import __Layout from './Layout.jsx';
 
 
@@ -82,6 +83,7 @@ export const PAGES = {
     "AdminProducts": AdminProducts,
     "AdminReviewAnalysis": AdminReviewAnalysis,
     "DocumentacaoSistema": DocumentacaoSistema,
+    "InstalacaoExterna": InstalacaoExterna,
 }
 
 export const pagesConfig = {
