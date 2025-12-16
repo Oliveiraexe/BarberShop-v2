@@ -12,7 +12,8 @@ import {
   Loader2,
   CheckCircle,
   ArrowRight,
-  Shield
+  Shield,
+  Sparkles
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -28,6 +29,7 @@ export default function CreateBarbershop() {
   const { verifyRecaptcha } = useRecaptcha();
   const [user, setUser] = useState(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [isGeneratingWithAI, setIsGeneratingWithAI] = useState(false);
   const [formData, setFormData] = useState({
     name: "",
     description: "",
@@ -70,6 +72,61 @@ export default function CreateBarbershop() {
       console.error("Erro ao carregar usuário:", error);
       toast.error("❌ Erro ao carregar seus dados. Faça login novamente.");
       base44.auth.redirectToLogin(window.location.href);
+    }
+  };
+
+  const handleGenerateWithAI = async () => {
+    if (!formData.name || formData.name.trim().length < 3) {
+      toast.error("❌ Digite o nome da barbearia primeiro para gerar com IA");
+      return;
+    }
+
+    setIsGeneratingWithAI(true);
+    const loadingToast = toast.loading("🤖 IA gerando conteúdo profissional...");
+
+    try {
+      // 1. Gerar descrição com IA
+      toast.loading("🤖 Gerando descrição...", { id: loadingToast });
+      const descriptionResponse = await base44.integrations.Core.InvokeLLM({
+        prompt: `Crie uma descrição profissional e atraente para uma barbearia chamada "${formData.name}". 
+        A descrição deve ter 2-3 frases, ser convidativa e destacar qualidade, profissionalismo e atendimento.
+        Seja criativo mas profissional. Não use emojis.`,
+      });
+
+      setFormData(prev => ({ 
+        ...prev, 
+        description: descriptionResponse 
+      }));
+
+      // 2. Gerar Logo com IA
+      toast.loading("🤖 Gerando logo profissional...", { id: loadingToast });
+      const logoResponse = await base44.integrations.Core.GenerateImage({
+        prompt: `Professional modern barber shop logo for "${formData.name}", minimalist design, sharp scissors and comb icon, gold and black colors, clean background, high quality, business logo style`,
+      });
+
+      setFormData(prev => ({ 
+        ...prev, 
+        logo_url: logoResponse.url 
+      }));
+
+      // 3. Gerar Capa com IA
+      toast.loading("🤖 Gerando foto de capa...", { id: loadingToast });
+      const coverResponse = await base44.integrations.Core.GenerateImage({
+        prompt: `Professional barber shop interior photo, modern and elegant barbershop, leather chairs, mirrors, professional lighting, clean and organized space, premium atmosphere, realistic photography style`,
+      });
+
+      setFormData(prev => ({ 
+        ...prev, 
+        cover_url: coverResponse.url 
+      }));
+
+      toast.success("✅ Conteúdo gerado com sucesso pela IA!", { id: loadingToast });
+      toast.info("💡 Revise as informações e adicione endereço e contato");
+    } catch (error) {
+      console.error("Erro ao gerar com IA:", error);
+      toast.error("❌ Erro ao gerar conteúdo. Tente novamente.", { id: loadingToast });
+    } finally {
+      setIsGeneratingWithAI(false);
     }
   };
 
@@ -281,10 +338,41 @@ export default function CreateBarbershop() {
 
             {/* Basic Info */}
             <div className="space-y-4">
-              <h2 className="text-lg font-semibold flex items-center gap-2">
-                <Building2 className="w-5 h-5 text-[#C9A227]" />
-                Informações Básicas
-              </h2>
+              <div className="flex items-center justify-between">
+                <h2 className="text-lg font-semibold flex items-center gap-2">
+                  <Building2 className="w-5 h-5 text-[#C9A227]" />
+                  Informações Básicas
+                </h2>
+                <Button
+                  type="button"
+                  onClick={handleGenerateWithAI}
+                  disabled={isGeneratingWithAI || !formData.name}
+                  variant="outline"
+                  className="border-[#C9A227] text-[#C9A227] hover:bg-[#C9A227] hover:text-[#0A0A0B]"
+                >
+                  {isGeneratingWithAI ? (
+                    <>
+                      <Loader2 className="w-4 h-4 animate-spin mr-2" />
+                      Gerando...
+                    </>
+                  ) : (
+                    <>
+                      <Sparkles className="w-4 h-4 mr-2" />
+                      Gerar com IA
+                    </>
+                  )}
+                </Button>
+              </div>
+
+              <div className="bg-gradient-to-r from-purple-50 to-blue-50 border border-purple-200 rounded-lg p-3 text-sm">
+                <p className="text-purple-900 font-medium flex items-center gap-2">
+                  <Sparkles className="w-4 h-4" />
+                  Dica: Digite o nome e clique em "Gerar com IA"
+                </p>
+                <p className="text-purple-700 text-xs mt-1">
+                  A IA criará descrição profissional, logo e foto de capa automaticamente!
+                </p>
+              </div>
               
               <div>
                 <Label htmlFor="name">Nome da Barbearia *</Label>
@@ -419,7 +507,7 @@ export default function CreateBarbershop() {
             {/* Submit */}
             <Button
               type="submit"
-              disabled={isSubmitting}
+              disabled={isSubmitting || isGeneratingWithAI}
               className="w-full h-12 bg-[#C9A227] hover:bg-[#E8D48A] text-[#0A0A0B] font-semibold text-lg"
             >
               {isSubmitting ? (
