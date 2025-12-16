@@ -52,7 +52,7 @@ export default function CreateBarbershop() {
       
       // VERIFICAÇÃO 1: Verificar se tem permissão para criar barbearia
       if (!currentUser.can_create_barbershop && !currentUser.is_super_admin) {
-        toast.error("Você precisa adquirir um plano primeiro");
+        toast.error("❌ Você precisa adquirir um plano primeiro");
         navigate(createPageUrl("Pricing"));
         return;
       }
@@ -60,13 +60,15 @@ export default function CreateBarbershop() {
       // VERIFICAÇÃO 2: Verificar se já tem barbearia cadastrada
       const existingBarbershops = await base44.entities.Barbershop.filter({ owner_id: currentUser.id });
       if (existingBarbershops.length > 0) {
-        toast.error("Você já possui uma barbearia cadastrada");
+        toast.error("❌ Você já possui uma barbearia cadastrada");
         navigate(createPageUrl("AdminDashboard"));
         return;
       }
       
       setFormData(prev => ({ ...prev, email: currentUser.email }));
     } catch (error) {
+      console.error("Erro ao carregar usuário:", error);
+      toast.error("❌ Erro ao carregar seus dados. Faça login novamente.");
       base44.auth.redirectToLogin(window.location.href);
     }
   };
@@ -75,20 +77,72 @@ export default function CreateBarbershop() {
     const file = e.target.files?.[0];
     if (!file) return;
 
+    // Validar tipo de arquivo
+    if (!file.type.startsWith('image/')) {
+      toast.error("❌ Por favor, selecione um arquivo de imagem válido");
+      return;
+    }
+
+    // Validar tamanho (máximo 5MB)
+    if (file.size > 5 * 1024 * 1024) {
+      toast.error("❌ Imagem muito grande - tamanho máximo 5MB");
+      return;
+    }
+
+    const loadingToast = toast.loading("Enviando imagem...");
+
     try {
       const { file_url } = await base44.integrations.Core.UploadFile({ file });
       setFormData(prev => ({ ...prev, [field]: file_url }));
-      toast.success("Imagem carregada!");
+      toast.success("✅ Imagem carregada com sucesso!", { id: loadingToast });
     } catch (error) {
-      toast.error("Erro ao carregar imagem");
+      console.error("Erro ao carregar imagem:", error);
+      toast.error("❌ Erro ao carregar imagem. Tente novamente.", { id: loadingToast });
     }
+  };
+
+  const validateForm = () => {
+    // Nome obrigatório
+    if (!formData.name || formData.name.trim().length < 3) {
+      toast.error("❌ Nome da barbearia deve ter no mínimo 3 caracteres");
+      return false;
+    }
+
+    // Telefone - validação básica
+    if (formData.phone && formData.phone.replace(/\D/g, '').length < 10) {
+      toast.error("❌ Telefone inválido - deve ter 10 ou 11 dígitos");
+      return false;
+    }
+
+    // Email - validação
+    if (formData.email) {
+      const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+      if (!emailRegex.test(formData.email)) {
+        toast.error("❌ E-mail inválido");
+        return false;
+      }
+    }
+
+    // CEP - validação básica
+    if (formData.zip_code && formData.zip_code.replace(/\D/g, '').length !== 8) {
+      toast.error("❌ CEP inválido - deve ter 8 dígitos");
+      return false;
+    }
+
+    // Estado - 2 caracteres
+    if (formData.state && formData.state.length !== 2) {
+      toast.error("❌ Estado deve ter 2 caracteres (Ex: SP, RJ)");
+      return false;
+    }
+
+    return true;
   };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
     
-    if (!formData.name) {
-      toast.error("O nome da barbearia é obrigatório");
+    // Validar formulário
+    if (!validateForm()) {
       return;
     }
 
@@ -98,7 +152,7 @@ export default function CreateBarbershop() {
       // VERIFICAÇÃO DE CAPTCHA
       const captchaValid = await verifyRecaptcha("create_barbershop");
       if (!captchaValid) {
-        toast.error("Verificação de segurança falhou. Tente novamente.");
+        toast.error("❌ Verificação de segurança falhou. Tente novamente.");
         setIsSubmitting(false);
         return;
       }
@@ -126,10 +180,16 @@ export default function CreateBarbershop() {
         account_type: "barbershop_owner"
       });
       
-      toast.success("Barbearia criada com sucesso!");
-      navigate(createPageUrl("AdminDashboard"));
+      toast.success("✅ Barbearia criada com sucesso!");
+      
+      // Dar tempo para ver a mensagem antes de navegar
+      setTimeout(() => {
+        navigate(createPageUrl("AdminDashboard"));
+      }, 1000);
     } catch (error) {
-      toast.error("Erro ao criar barbearia. Tente novamente.");
+      console.error("Erro ao criar barbearia:", error);
+      const errorMsg = error?.message || "Erro desconhecido";
+      toast.error(`❌ Não foi possível criar sua barbearia: ${errorMsg}`);
     } finally {
       setIsSubmitting(false);
     }
