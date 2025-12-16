@@ -20,6 +20,7 @@ const menuItems = [
   { icon: Building2, label: "Barbearias", page: "SuperAdminDashboard", tab: "barbershops" },
   { icon: Users, label: "Usuários", page: "SuperAdminDashboard", tab: "users" },
   { icon: Calendar, label: "Agendamentos", page: "SuperAdminDashboard", tab: "bookings" },
+  { icon: CreditCard, label: "Assinaturas", page: "SuperAdminDashboard", tab: "subscriptions" },
   { icon: Database, label: "Dados", page: "SuperAdminDashboard", tab: "data" },
   { icon: CreditCard, label: "Pagamentos", page: "SuperAdminPaymentSettings", isPage: true },
   { icon: Shield, label: "Segurança", page: "SecuritySettings", isPage: true },

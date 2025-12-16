@@ -19,7 +19,11 @@ import {
   Edit,
   Database,
   Menu,
-  Calendar
+  Calendar,
+  CreditCard,
+  RefreshCw,
+  FileText,
+  Download
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -67,13 +71,21 @@ export default function SuperAdminDashboard() {
   const [deleteDialog, setDeleteDialog] = useState({ open: false, barbershop: null });
   const [deleteUserDialog, setDeleteUserDialog] = useState({ open: false, user: null });
   const [userDialog, setUserDialog] = useState({ open: false, user: null });
+  const [subscriptionDialog, setSubscriptionDialog] = useState({ open: false, subscription: null });
+  const [receiptDialog, setReceiptDialog] = useState({ open: false, subscription: null });
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [activeTab, setActiveTab] = useState("barbershops");
+  const [searchSubscriptionQuery, setSearchSubscriptionQuery] = useState("");
   const [userForm, setUserForm] = useState({
     email: "",
     full_name: "",
     is_super_admin: false,
     can_create_barbershop: false
+  });
+  const [subscriptionForm, setSubscriptionForm] = useState({
+    plan_slug: "",
+    status: "",
+    billing_cycle: "monthly"
   });
 
   useEffect(() => {
@@ -166,6 +178,32 @@ export default function SuperAdminDashboard() {
     },
   });
 
+  const updateSubscriptionMutation = useMutation({
+    mutationFn: ({ id, data }) => base44.entities.Subscription.update(id, data),
+    onSuccess: () => {
+      queryClient.invalidateQueries(["allSubscriptions"]);
+      toast.success("Assinatura atualizada!");
+      setSubscriptionDialog({ open: false, subscription: null });
+    },
+  });
+
+  const renewSubscriptionMutation = useMutation({
+    mutationFn: async ({ id, subscription }) => {
+      const newEndDate = new Date();
+      newEndDate.setMonth(newEndDate.getMonth() + (subscription.billing_cycle === "yearly" ? 12 : 1));
+      
+      return base44.entities.Subscription.update(id, {
+        status: "active",
+        current_period_start: new Date().toISOString().split('T')[0],
+        current_period_end: newEndDate.toISOString().split('T')[0]
+      });
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries(["allSubscriptions"]);
+      toast.success("Assinatura renovada!");
+    },
+  });
+
   const handleEditUser = (user) => {
     setUserForm({
       email: user.email || "",
@@ -188,6 +226,64 @@ export default function SuperAdminDashboard() {
     });
   };
 
+  const handleEditSubscription = (subscription) => {
+    setSubscriptionForm({
+      plan_slug: subscription.plan_slug || "",
+      status: subscription.status || "",
+      billing_cycle: subscription.billing_cycle || "monthly"
+    });
+    setSubscriptionDialog({ open: true, subscription });
+  };
+
+  const handleSaveSubscription = () => {
+    if (!subscriptionDialog.subscription) return;
+    updateSubscriptionMutation.mutate({
+      id: subscriptionDialog.subscription.id,
+      data: subscriptionForm
+    });
+  };
+
+  const handleRenewSubscription = (subscription) => {
+    renewSubscriptionMutation.mutate({ id: subscription.id, subscription });
+  };
+
+  const handleDownloadReceipt = (subscription) => {
+    const barbershop = barbershops.find(b => b.id === subscription.barbershop_id);
+    const plans = { basic: 49.90, pro: 99.90, free: 0 };
+    const price = plans[subscription.plan_slug] || 0;
+    
+    const receiptContent = `
+RECIBO DE PAGAMENTO - BARBERPRO
+=====================================
+
+Barbearia: ${barbershop?.name || "N/A"}
+Plano: ${subscription.plan_slug?.toUpperCase() || "N/A"}
+Ciclo: ${subscription.billing_cycle === "yearly" ? "Anual" : "Mensal"}
+Status: ${subscription.status?.toUpperCase() || "N/A"}
+
+Período: ${subscription.current_period_start ? format(new Date(subscription.current_period_start), "dd/MM/yyyy", { locale: ptBR }) : "N/A"} até ${subscription.current_period_end ? format(new Date(subscription.current_period_end), "dd/MM/yyyy", { locale: ptBR }) : "N/A"}
+
+Valor: R$ ${price.toFixed(2)}
+
+Data de Emissão: ${format(new Date(), "dd/MM/yyyy HH:mm", { locale: ptBR })}
+
+Obrigado pela preferência!
+=====================================
+    `;
+
+    const blob = new Blob([receiptContent], { type: "text/plain" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `recibo_${barbershop?.name || "subscription"}_${Date.now()}.txt`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+    
+    toast.success("Recibo baixado!");
+  };
+
   const filteredBarbershops = barbershops.filter(b =>
     b.name?.toLowerCase().includes(searchQuery.toLowerCase()) ||
     b.city?.toLowerCase().includes(searchQuery.toLowerCase())
@@ -202,6 +298,12 @@ export default function SuperAdminDashboard() {
     a.client_name?.toLowerCase().includes(searchBookingQuery.toLowerCase()) ||
     a.service_name?.toLowerCase().includes(searchBookingQuery.toLowerCase())
   );
+
+  const filteredSubscriptions = subscriptions.filter(s => {
+    const barbershop = barbershops.find(b => b.id === s.barbershop_id);
+    return barbershop?.name?.toLowerCase().includes(searchSubscriptionQuery.toLowerCase()) ||
+           s.plan_slug?.toLowerCase().includes(searchSubscriptionQuery.toLowerCase());
+  });
 
   const getBarbershopName = (id) => {
     const shop = allBarbershops.find(b => b.id === id);
@@ -334,6 +436,7 @@ export default function SuperAdminDashboard() {
                   {activeTab === "barbershops" && "Barbearias"}
                   {activeTab === "users" && "Usuários"}
                   {activeTab === "bookings" && "Agendamentos"}
+                  {activeTab === "subscriptions" && "Assinaturas"}
                   {activeTab === "data" && "Gerenciar Dados"}
                 </h1>
                 <p className="text-sm text-gray-500">Painel de controle super admin</p>
@@ -656,6 +759,129 @@ export default function SuperAdminDashboard() {
             </Card>
         )}
 
+        {/* Subscriptions Tab */}
+        {activeTab === "subscriptions" && (
+            <Card className="border-0 shadow-sm">
+              <div className="p-6 border-b">
+                <div className="flex items-center justify-between mb-4">
+                  <h2 className="text-xl font-bold">Todas as Assinaturas</h2>
+                  <div className="relative">
+                    <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
+                    <Input
+                      placeholder="Buscar assinatura..."
+                      value={searchSubscriptionQuery}
+                      onChange={(e) => setSearchSubscriptionQuery(e.target.value)}
+                      className="pl-10 w-64"
+                    />
+                  </div>
+                </div>
+              </div>
+
+              <div className="overflow-x-auto">
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Barbearia</TableHead>
+                      <TableHead>Plano</TableHead>
+                      <TableHead>Ciclo</TableHead>
+                      <TableHead>Status</TableHead>
+                      <TableHead>Início</TableHead>
+                      <TableHead>Fim</TableHead>
+                      <TableHead>Valor</TableHead>
+                      <TableHead className="text-right">Ações</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {filteredSubscriptions.length > 0 ? (
+                      filteredSubscriptions.map((subscription) => {
+                        const barbershop = barbershops.find(b => b.id === subscription.barbershop_id);
+                        const plans = { basic: 49.90, pro: 99.90, free: 0 };
+                        const price = plans[subscription.plan_slug] || 0;
+                        const isExpired = subscription.current_period_end && new Date(subscription.current_period_end) < new Date();
+                        
+                        return (
+                          <TableRow key={subscription.id}>
+                            <TableCell className="font-medium">{barbershop?.name || "N/A"}</TableCell>
+                            <TableCell>
+                              <Badge variant={
+                                subscription.plan_slug === "pro" ? "default" :
+                                subscription.plan_slug === "basic" ? "secondary" :
+                                "outline"
+                              }>
+                                {subscription.plan_slug?.toUpperCase() || "N/A"}
+                              </Badge>
+                            </TableCell>
+                            <TableCell>
+                              {subscription.billing_cycle === "yearly" ? "Anual" : "Mensal"}
+                            </TableCell>
+                            <TableCell>
+                              <Badge className={
+                                subscription.status === "active" ? "bg-green-100 text-green-800" :
+                                subscription.status === "trialing" ? "bg-blue-100 text-blue-800" :
+                                subscription.status === "cancelled" ? "bg-red-100 text-red-800" :
+                                "bg-yellow-100 text-yellow-800"
+                              }>
+                                {isExpired && subscription.status === "active" ? "EXPIRADO" : subscription.status?.toUpperCase()}
+                              </Badge>
+                            </TableCell>
+                            <TableCell>
+                              {subscription.current_period_start ? 
+                                format(new Date(subscription.current_period_start), "dd/MM/yyyy", { locale: ptBR }) : 
+                                "-"}
+                            </TableCell>
+                            <TableCell>
+                              {subscription.current_period_end ? 
+                                format(new Date(subscription.current_period_end), "dd/MM/yyyy", { locale: ptBR }) : 
+                                "-"}
+                            </TableCell>
+                            <TableCell className="font-semibold">R$ {price.toFixed(2)}</TableCell>
+                            <TableCell className="text-right">
+                              <div className="flex items-center justify-end gap-2">
+                                <Button
+                                  variant="ghost"
+                                  size="icon"
+                                  className="text-blue-600"
+                                  onClick={() => handleEditSubscription(subscription)}
+                                  title="Editar plano"
+                                >
+                                  <Edit className="w-4 h-4" />
+                                </Button>
+                                <Button
+                                  variant="ghost"
+                                  size="icon"
+                                  className="text-green-600"
+                                  onClick={() => handleRenewSubscription(subscription)}
+                                  title="Renovar assinatura"
+                                >
+                                  <RefreshCw className="w-4 h-4" />
+                                </Button>
+                                <Button
+                                  variant="ghost"
+                                  size="icon"
+                                  className="text-purple-600"
+                                  onClick={() => handleDownloadReceipt(subscription)}
+                                  title="Baixar recibo"
+                                >
+                                  <Download className="w-4 h-4" />
+                                </Button>
+                              </div>
+                            </TableCell>
+                          </TableRow>
+                        );
+                      })
+                    ) : (
+                      <TableRow>
+                        <TableCell colSpan={8} className="text-center py-8 text-gray-500">
+                          Nenhuma assinatura encontrada
+                        </TableCell>
+                      </TableRow>
+                    )}
+                  </TableBody>
+                </Table>
+              </div>
+            </Card>
+        )}
+
         {/* Data Management Tab */}
         {activeTab === "data" && (
             <Card className="border-0 shadow-sm p-6">
@@ -782,6 +1008,66 @@ export default function SuperAdminDashboard() {
             </Button>
             <Button onClick={handleSaveUser} disabled={updateUserMutation.isPending}>
               {updateUserMutation.isPending && <Loader2 className="w-4 h-4 animate-spin mr-2" />}
+              Salvar
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Edit Subscription Dialog */}
+      <Dialog open={subscriptionDialog.open} onOpenChange={(open) => !open && setSubscriptionDialog({ open: false, subscription: null })}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Editar Assinatura</DialogTitle>
+            <DialogDescription>
+              Altere o plano, status ou ciclo de cobrança
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-4">
+            <div>
+              <Label>Plano</Label>
+              <select
+                value={subscriptionForm.plan_slug}
+                onChange={(e) => setSubscriptionForm(prev => ({ ...prev, plan_slug: e.target.value }))}
+                className="w-full border rounded-md px-3 py-2"
+              >
+                <option value="free">Free</option>
+                <option value="basic">Basic - R$ 49,90</option>
+                <option value="pro">Pro - R$ 99,90</option>
+              </select>
+            </div>
+            <div>
+              <Label>Status</Label>
+              <select
+                value={subscriptionForm.status}
+                onChange={(e) => setSubscriptionForm(prev => ({ ...prev, status: e.target.value }))}
+                className="w-full border rounded-md px-3 py-2"
+              >
+                <option value="active">Ativo</option>
+                <option value="trialing">Trial</option>
+                <option value="cancelled">Cancelado</option>
+                <option value="past_due">Vencido</option>
+                <option value="pending">Pendente</option>
+              </select>
+            </div>
+            <div>
+              <Label>Ciclo de Cobrança</Label>
+              <select
+                value={subscriptionForm.billing_cycle}
+                onChange={(e) => setSubscriptionForm(prev => ({ ...prev, billing_cycle: e.target.value }))}
+                className="w-full border rounded-md px-3 py-2"
+              >
+                <option value="monthly">Mensal</option>
+                <option value="yearly">Anual</option>
+              </select>
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setSubscriptionDialog({ open: false, subscription: null })}>
+              Cancelar
+            </Button>
+            <Button onClick={handleSaveSubscription} disabled={updateSubscriptionMutation.isPending}>
+              {updateSubscriptionMutation.isPending && <Loader2 className="w-4 h-4 animate-spin mr-2" />}
               Salvar
             </Button>
           </DialogFooter>
