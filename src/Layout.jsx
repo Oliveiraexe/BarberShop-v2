@@ -133,7 +133,7 @@ export default function Layout({ children, currentPageName }) {
                 <DropdownMenu>
                   <DropdownMenuTrigger asChild>
                     <button className={`px-4 py-2 rounded-lg text-sm font-medium transition-all flex items-center gap-2 ${
-                      ["AdminBarbers", "AdminServices", "AdminBlockedTimes"].includes(currentPageName)
+                      ["AdminBarbers", "AdminServices", "AdminBlockedTimes", "AdminBarberInsights"].includes(currentPageName)
                         ? "bg-[#C9A227] text-[#0A0A0B]"
                         : "text-gray-400 hover:text-white hover:bg-[#1A1A1B]"
                     }`}>
@@ -147,6 +147,12 @@ export default function Layout({ children, currentPageName }) {
                       <Link to={createPageUrl("AdminBarbers")} className="cursor-pointer">
                         <Users className="w-4 h-4 mr-2" />
                         Barbeiros
+                      </Link>
+                    </DropdownMenuItem>
+                    <DropdownMenuItem asChild>
+                      <Link to={createPageUrl("AdminBarberInsights")} className="cursor-pointer">
+                        <Sparkles className="w-4 h-4 mr-2" />
+                        Insights de IA
                       </Link>
                     </DropdownMenuItem>
                     <DropdownMenuItem asChild>
@@ -420,6 +426,10 @@ export default function Layout({ children, currentPageName }) {
                         <Link to={createPageUrl("AdminBarbers")} onClick={() => setIsOpen(false)}
                           className="flex items-center gap-3 px-4 py-3 rounded-lg text-sm font-medium text-gray-400 hover:bg-[#1A1A1B]">
                           <Users className="w-5 h-5" />Barbeiros
+                        </Link>
+                        <Link to={createPageUrl("AdminBarberInsights")} onClick={() => setIsOpen(false)}
+                          className="flex items-center gap-3 px-4 py-3 rounded-lg text-sm font-medium text-gray-400 hover:bg-[#1A1A1B]">
+                          <Sparkles className="w-5 h-5" />Insights de IA
                         </Link>
                         <Link to={createPageUrl("AdminStaff")} onClick={() => setIsOpen(false)}
                           className="flex items-center gap-3 px-4 py-3 rounded-lg text-sm font-medium text-gray-400 hover:bg-[#1A1A1B]">
