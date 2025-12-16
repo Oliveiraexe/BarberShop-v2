@@ -253,42 +253,42 @@ export default function CreateBarbershop() {
   return (
     <div className="min-h-screen bg-[#FAFAFA]">
       {/* Header */}
-      <div className="bg-[#0A0A0B] py-12">
+      <div className="bg-[#0A0A0B] py-8 sm:py-12">
         <div className="max-w-3xl mx-auto px-4 text-center">
-          <div className="w-16 h-16 rounded-2xl bg-gradient-to-br from-[#C9A227] to-[#E8D48A] flex items-center justify-center mx-auto mb-4">
-            <Scissors className="w-8 h-8 text-[#0A0A0B]" />
+          <div className="w-12 h-12 sm:w-16 sm:h-16 rounded-2xl bg-gradient-to-br from-[#C9A227] to-[#E8D48A] flex items-center justify-center mx-auto mb-3 sm:mb-4">
+            <Scissors className="w-6 h-6 sm:w-8 sm:h-8 text-[#0A0A0B]" />
           </div>
-          <h1 className="text-2xl sm:text-3xl font-bold text-white">
+          <h1 className="text-xl sm:text-2xl md:text-3xl font-bold text-white px-4">
             Cadastre sua Barbearia
           </h1>
-          <p className="text-gray-400 mt-2">
+          <p className="text-sm sm:text-base text-gray-400 mt-2 px-4">
             Comece a receber agendamentos online hoje mesmo
           </p>
         </div>
       </div>
 
-      <div className="max-w-3xl mx-auto px-4 py-8 -mt-4">
-        <Card className="p-6 sm:p-8 border-0 shadow-lg">
-          <form onSubmit={handleSubmit} className="space-y-8">
+      <div className="max-w-3xl mx-auto px-3 sm:px-4 py-6 sm:py-8 -mt-4">
+        <Card className="p-4 sm:p-6 md:p-8 border-0 shadow-lg">
+          <form onSubmit={handleSubmit} className="space-y-6 sm:space-y-8">
             {/* Images */}
-            <div className="space-y-4">
-              <h2 className="text-lg font-semibold flex items-center gap-2">
-                <Camera className="w-5 h-5 text-[#C9A227]" />
-                Imagens
+            <div className="space-y-3 sm:space-y-4">
+              <h2 className="text-base sm:text-lg font-semibold flex items-center gap-2">
+                <Camera className="w-4 h-4 sm:w-5 sm:h-5 text-[#C9A227]" />
+                <span>Imagens</span>
               </h2>
               
-              <div className="grid sm:grid-cols-2 gap-4">
+              <div className="grid grid-cols-2 gap-3 sm:gap-4">
                 {/* Logo */}
                 <div>
-                  <Label>Logo da Barbearia</Label>
+                  <Label className="text-xs sm:text-sm">Logo</Label>
                   <div className="mt-2 relative">
-                    <div className="w-full h-32 rounded-xl border-2 border-dashed border-gray-200 flex items-center justify-center overflow-hidden bg-gray-50">
+                    <div className="w-full h-24 sm:h-32 rounded-lg sm:rounded-xl border-2 border-dashed border-gray-200 flex items-center justify-center overflow-hidden bg-gray-50 active:scale-95 transition-transform">
                       {formData.logo_url ? (
                         <img src={formData.logo_url} alt="Logo" className="w-full h-full object-cover" />
                       ) : (
-                        <div className="text-center">
-                          <Camera className="w-8 h-8 text-gray-400 mx-auto" />
-                          <p className="text-sm text-gray-500 mt-1">Clique para enviar</p>
+                        <div className="text-center px-2">
+                          <Camera className="w-6 h-6 sm:w-8 sm:h-8 text-gray-400 mx-auto" />
+                          <p className="text-xs sm:text-sm text-gray-500 mt-1">Enviar</p>
                         </div>
                       )}
                     </div>
@@ -303,15 +303,15 @@ export default function CreateBarbershop() {
 
                 {/* Cover */}
                 <div>
-                  <Label>Foto de Capa</Label>
+                  <Label className="text-xs sm:text-sm">Capa</Label>
                   <div className="mt-2 relative">
-                    <div className="w-full h-32 rounded-xl border-2 border-dashed border-gray-200 flex items-center justify-center overflow-hidden bg-gray-50">
+                    <div className="w-full h-24 sm:h-32 rounded-lg sm:rounded-xl border-2 border-dashed border-gray-200 flex items-center justify-center overflow-hidden bg-gray-50 active:scale-95 transition-transform">
                       {formData.cover_url ? (
                         <img src={formData.cover_url} alt="Capa" className="w-full h-full object-cover" />
                       ) : (
-                        <div className="text-center">
-                          <Camera className="w-8 h-8 text-gray-400 mx-auto" />
-                          <p className="text-sm text-gray-500 mt-1">Clique para enviar</p>
+                        <div className="text-center px-2">
+                          <Camera className="w-6 h-6 sm:w-8 sm:h-8 text-gray-400 mx-auto" />
+                          <p className="text-xs sm:text-sm text-gray-500 mt-1">Enviar</p>
                         </div>
                       )}
                     </div>
@@ -327,91 +327,92 @@ export default function CreateBarbershop() {
             </div>
 
             {/* Basic Info */}
-            <div className="space-y-4">
-              <div className="flex items-center justify-between">
-                <h2 className="text-lg font-semibold flex items-center gap-2">
-                  <Building2 className="w-5 h-5 text-[#C9A227]" />
-                  Informações Básicas
+            <div className="space-y-3 sm:space-y-4">
+              <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+                <h2 className="text-base sm:text-lg font-semibold flex items-center gap-2">
+                  <Building2 className="w-4 h-4 sm:w-5 sm:h-5 text-[#C9A227]" />
+                  <span>Informações Básicas</span>
                 </h2>
                 <Button
                   type="button"
                   onClick={handleGenerateWithAI}
                   disabled={isGeneratingWithAI || !formData.name}
                   variant="outline"
-                  className="border-[#C9A227] text-[#C9A227] hover:bg-[#C9A227] hover:text-[#0A0A0B]"
+                  size="sm"
+                  className="border-[#C9A227] text-[#C9A227] hover:bg-[#C9A227] hover:text-[#0A0A0B] w-full sm:w-auto"
                 >
                   {isGeneratingWithAI ? (
                     <>
-                      <Loader2 className="w-4 h-4 animate-spin mr-2" />
-                      Gerando...
+                      <Loader2 className="w-3 h-3 sm:w-4 sm:h-4 animate-spin mr-2" />
+                      <span className="text-xs sm:text-sm">Gerando...</span>
                     </>
                   ) : (
                     <>
-                      <Sparkles className="w-4 h-4 mr-2" />
-                      Gerar com IA
+                      <Sparkles className="w-3 h-3 sm:w-4 sm:h-4 mr-2" />
+                      <span className="text-xs sm:text-sm">Gerar com IA</span>
                     </>
                   )}
                 </Button>
               </div>
 
-              <div className="bg-gradient-to-r from-purple-50 to-blue-50 border border-purple-200 rounded-lg p-3 text-sm">
+              <div className="bg-gradient-to-r from-purple-50 to-blue-50 border border-purple-200 rounded-lg p-3 text-xs sm:text-sm">
                 <p className="text-purple-900 font-medium flex items-center gap-2">
-                  <Sparkles className="w-4 h-4" />
-                  Dica: Digite o nome e clique em "Gerar com IA"
+                  <Sparkles className="w-3 h-3 sm:w-4 sm:h-4 flex-shrink-0" />
+                  <span>Dica: Digite o nome e clique em "Gerar com IA"</span>
                 </p>
                 <p className="text-purple-700 text-xs mt-1">
-                  A IA criará descrição profissional, logo e foto de capa automaticamente!
+                  A IA criará descrição, logo e capa automaticamente!
                 </p>
               </div>
               
               <div>
-                <Label htmlFor="name">Nome da Barbearia *</Label>
+                <Label htmlFor="name" className="text-xs sm:text-sm">Nome da Barbearia *</Label>
                 <Input
                   id="name"
                   value={formData.name}
                   onChange={(e) => setFormData(prev => ({ ...prev, name: e.target.value }))}
                   placeholder="Ex: Barbearia Premium"
-                  className="mt-1"
+                  className="mt-1 h-10 sm:h-11 text-sm sm:text-base"
                 />
               </div>
 
               <div>
-                <Label htmlFor="description">Descrição</Label>
+                <Label htmlFor="description" className="text-xs sm:text-sm">Descrição</Label>
                 <Textarea
                   id="description"
                   value={formData.description}
                   onChange={(e) => setFormData(prev => ({ ...prev, description: e.target.value }))}
                   placeholder="Conte um pouco sobre sua barbearia..."
                   rows={3}
-                  className="mt-1"
+                  className="mt-1 text-sm sm:text-base"
                 />
               </div>
 
-              <div className="grid sm:grid-cols-2 gap-4">
+              <div className="grid sm:grid-cols-2 gap-3 sm:gap-4">
                 <div>
-                  <Label htmlFor="phone">Telefone</Label>
+                  <Label htmlFor="phone" className="text-xs sm:text-sm">Telefone</Label>
                   <div className="relative mt-1">
-                    <Phone className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-gray-400 z-10" />
+                    <Phone className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 sm:w-5 sm:h-5 text-gray-400 z-10" />
                     <PhoneInput
                       id="phone"
                       value={formData.phone}
                       onChange={(e) => setFormData(prev => ({ ...prev, phone: e.target.value }))}
-                      className="pl-10"
+                      className="pl-9 sm:pl-10 h-10 sm:h-11 text-sm sm:text-base"
                     />
                   </div>
                 </div>
 
                 <div>
-                  <Label htmlFor="email">E-mail</Label>
+                  <Label htmlFor="email" className="text-xs sm:text-sm">E-mail</Label>
                   <div className="relative mt-1">
-                    <Mail className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-gray-400" />
+                    <Mail className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 sm:w-5 sm:h-5 text-gray-400" />
                     <Input
                       id="email"
                       type="email"
                       value={formData.email}
                       onChange={(e) => setFormData(prev => ({ ...prev, email: e.target.value }))}
                       placeholder="contato@barbearia.com"
-                      className="pl-10"
+                      className="pl-9 sm:pl-10 h-10 sm:h-11 text-sm sm:text-base"
                     />
                   </div>
                 </div>
@@ -419,65 +420,66 @@ export default function CreateBarbershop() {
             </div>
 
             {/* Address */}
-            <div className="space-y-4">
-              <h2 className="text-lg font-semibold flex items-center gap-2">
-                <MapPin className="w-5 h-5 text-[#C9A227]" />
-                Endereço
+            <div className="space-y-3 sm:space-y-4">
+              <h2 className="text-base sm:text-lg font-semibold flex items-center gap-2">
+                <MapPin className="w-4 h-4 sm:w-5 sm:h-5 text-[#C9A227]" />
+                <span>Endereço</span>
               </h2>
 
               <div>
-                <Label htmlFor="address">Endereço Completo</Label>
+                <Label htmlFor="address" className="text-xs sm:text-sm">Endereço Completo</Label>
                 <Input
                   id="address"
                   value={formData.address}
                   onChange={(e) => setFormData(prev => ({ ...prev, address: e.target.value }))}
                   placeholder="Rua, número, bairro"
-                  className="mt-1"
+                  className="mt-1 h-10 sm:h-11 text-sm sm:text-base"
                 />
               </div>
 
-              <div className="grid grid-cols-2 sm:grid-cols-3 gap-4">
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 sm:gap-4">
                 <div className="col-span-2 sm:col-span-1">
-                  <Label htmlFor="city">Cidade</Label>
+                  <Label htmlFor="city" className="text-xs sm:text-sm">Cidade</Label>
                   <Input
                     id="city"
                     value={formData.city}
                     onChange={(e) => setFormData(prev => ({ ...prev, city: e.target.value }))}
                     placeholder="São Paulo"
-                    className="mt-1"
+                    className="mt-1 h-10 sm:h-11 text-sm sm:text-base"
                   />
                 </div>
 
                 <div>
-                  <Label htmlFor="state">Estado</Label>
+                  <Label htmlFor="state" className="text-xs sm:text-sm">UF</Label>
                   <Input
                     id="state"
                     value={formData.state}
-                    onChange={(e) => setFormData(prev => ({ ...prev, state: e.target.value }))}
+                    onChange={(e) => setFormData(prev => ({ ...prev, state: e.target.value.toUpperCase() }))}
                     placeholder="SP"
-                    className="mt-1"
+                    maxLength={2}
+                    className="mt-1 h-10 sm:h-11 text-sm sm:text-base uppercase"
                   />
                 </div>
 
-                <div>
-                  <Label htmlFor="zip_code">CEP</Label>
+                <div className="col-span-2 sm:col-span-1">
+                  <Label htmlFor="zip_code" className="text-xs sm:text-sm">CEP</Label>
                   <Input
                     id="zip_code"
                     value={formData.zip_code}
                     onChange={(e) => setFormData(prev => ({ ...prev, zip_code: e.target.value }))}
                     placeholder="00000-000"
-                    className="mt-1"
+                    className="mt-1 h-10 sm:h-11 text-sm sm:text-base"
                   />
                 </div>
               </div>
             </div>
 
             {/* Features */}
-            <div className="bg-[#C9A227]/10 rounded-xl p-4">
-              <h3 className="font-semibold text-[#0A0A0B] mb-3">
+            <div className="bg-[#C9A227]/10 rounded-lg sm:rounded-xl p-3 sm:p-4">
+              <h3 className="text-sm sm:text-base font-semibold text-[#0A0A0B] mb-2 sm:mb-3">
                 Você terá acesso a:
               </h3>
-              <div className="grid sm:grid-cols-2 gap-2">
+              <div className="grid sm:grid-cols-2 gap-1.5 sm:gap-2">
                 {[
                   "Agenda online 24h",
                   "Gestão de barbeiros",
@@ -486,9 +488,9 @@ export default function CreateBarbershop() {
                   "Notificações automáticas",
                   "Avaliações de clientes"
                 ].map((feature) => (
-                  <div key={feature} className="flex items-center gap-2 text-sm">
-                    <CheckCircle className="w-4 h-4 text-[#C9A227]" />
-                    <span>{feature}</span>
+                  <div key={feature} className="flex items-center gap-2 text-xs sm:text-sm">
+                    <CheckCircle className="w-3 h-3 sm:w-4 sm:h-4 text-[#C9A227] flex-shrink-0" />
+                    <span className="leading-tight">{feature}</span>
                   </div>
                 ))}
               </div>
@@ -498,17 +500,17 @@ export default function CreateBarbershop() {
             <Button
               type="submit"
               disabled={isSubmitting || isGeneratingWithAI}
-              className="w-full h-12 bg-[#C9A227] hover:bg-[#E8D48A] text-[#0A0A0B] font-semibold text-lg"
+              className="w-full h-11 sm:h-12 bg-[#C9A227] hover:bg-[#E8D48A] text-[#0A0A0B] font-semibold text-base sm:text-lg active:scale-95 transition-transform"
             >
               {isSubmitting ? (
                 <>
-                  <Loader2 className="w-5 h-5 animate-spin mr-2" />
-                  Criando...
+                  <Loader2 className="w-4 h-4 sm:w-5 sm:h-5 animate-spin mr-2" />
+                  <span>Criando...</span>
                 </>
               ) : (
                 <>
-                  Criar Minha Barbearia
-                  <ArrowRight className="w-5 h-5 ml-2" />
+                  <span>Criar Minha Barbearia</span>
+                  <ArrowRight className="w-4 h-4 sm:w-5 sm:h-5 ml-2" />
                 </>
               )}
             </Button>

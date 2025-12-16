@@ -279,45 +279,45 @@ export default function Booking() {
   return (
     <div className="min-h-screen bg-[#FAFAFA]">
       {/* Header */}
-      <div className="bg-[#0A0A0B] py-6">
-        <div className="max-w-4xl mx-auto px-4">
-          <div className="flex items-center gap-4">
+      <div className="bg-[#0A0A0B] py-4 sm:py-6 sticky top-0 z-50 shadow-lg">
+        <div className="max-w-4xl mx-auto px-3 sm:px-4">
+          <div className="flex items-center gap-2 sm:gap-4">
             <Button
               variant="ghost"
               size="icon"
               onClick={() => navigate(-1)}
-              className="text-white hover:bg-white/10"
+              className="text-white hover:bg-white/10 h-9 w-9 sm:h-10 sm:w-10"
             >
-              <ChevronLeft className="w-5 h-5" />
+              <ChevronLeft className="w-4 h-4 sm:w-5 sm:h-5" />
             </Button>
-            <div>
-              <h1 className="text-xl font-bold text-white">Agendar Horário</h1>
-              <p className="text-gray-400 text-sm">{barbershop.name}</p>
+            <div className="flex-1 min-w-0">
+              <h1 className="text-base sm:text-xl font-bold text-white truncate">Agendar Horário</h1>
+              <p className="text-gray-400 text-xs sm:text-sm truncate">{barbershop.name}</p>
             </div>
           </div>
 
           {/* Progress Steps */}
-          <div className="flex items-center justify-between mt-8">
+          <div className="flex items-center justify-between mt-4 sm:mt-8">
             {steps.map((step, idx) => (
               <React.Fragment key={step.id}>
                 <div className="flex flex-col items-center">
                   <div
-                    className={`w-10 h-10 rounded-full flex items-center justify-center transition-all ${
+                    className={`w-8 h-8 sm:w-10 sm:h-10 rounded-full flex items-center justify-center transition-all ${
                       currentStep >= step.id
                         ? "bg-[#C9A227] text-[#0A0A0B]"
                         : "bg-[#2A2A2B] text-gray-500"
                     }`}
                   >
-                    <step.icon className="w-5 h-5" />
+                    <step.icon className="w-4 h-4 sm:w-5 sm:h-5" />
                   </div>
-                  <span className={`text-xs mt-2 hidden sm:block ${
+                  <span className={`text-[10px] sm:text-xs mt-1 sm:mt-2 hidden xs:block text-center leading-tight ${
                     currentStep >= step.id ? "text-[#C9A227]" : "text-gray-500"
                   }`}>
                     {step.title}
                   </span>
                 </div>
                 {idx < steps.length - 1 && (
-                  <div className={`flex-1 h-0.5 mx-2 ${
+                  <div className={`flex-1 h-0.5 mx-1 sm:mx-2 ${
                     currentStep > step.id ? "bg-[#C9A227]" : "bg-[#2A2A2B]"
                   }`} />
                 )}
@@ -328,13 +328,13 @@ export default function Booking() {
       </div>
 
       {/* Content */}
-      <div className="max-w-4xl mx-auto px-4 py-8">
+      <div className="max-w-4xl mx-auto px-3 sm:px-4 py-4 sm:py-8 pb-24">
         {/* Step 1: Service Selection */}
         {currentStep === 1 && (
-          <div className="space-y-6">
+          <div className="space-y-4 sm:space-y-6">
             <div>
-              <h2 className="text-2xl font-bold text-[#0A0A0B]">Escolha o Serviço</h2>
-              <p className="text-gray-500 mt-1">Selecione o serviço que deseja agendar</p>
+              <h2 className="text-xl sm:text-2xl font-bold text-[#0A0A0B]">Escolha o Serviço</h2>
+              <p className="text-sm sm:text-base text-gray-500 mt-1">Selecione o serviço que deseja agendar</p>
             </div>
             <div className="space-y-4">
               {allServices.map((service) => (
@@ -351,12 +351,12 @@ export default function Booking() {
 
         {/* Step 2: Barber Selection */}
         {currentStep === 2 && (
-          <div className="space-y-6">
+          <div className="space-y-4 sm:space-y-6">
             <div>
-              <h2 className="text-2xl font-bold text-[#0A0A0B]">Escolha o Barbeiro</h2>
-              <p className="text-gray-500 mt-1">Selecione o profissional de sua preferência</p>
+              <h2 className="text-xl sm:text-2xl font-bold text-[#0A0A0B]">Escolha o Barbeiro</h2>
+              <p className="text-sm sm:text-base text-gray-500 mt-1">Selecione o profissional de sua preferência</p>
             </div>
-            <div className="grid sm:grid-cols-2 gap-4">
+            <div className="grid sm:grid-cols-2 gap-3 sm:gap-4">
               {barbers.map((barber) => (
                 <BarberCard
                   key={barber.id}
@@ -371,13 +371,13 @@ export default function Booking() {
 
         {/* Step 3: Date and Time */}
         {currentStep === 3 && (
-          <div className="space-y-6">
+          <div className="space-y-4 sm:space-y-6">
             <div>
-              <h2 className="text-2xl font-bold text-[#0A0A0B]">Escolha Data e Horário</h2>
-              <p className="text-gray-500 mt-1">Selecione quando deseja ser atendido</p>
+              <h2 className="text-xl sm:text-2xl font-bold text-[#0A0A0B]">Escolha Data e Horário</h2>
+              <p className="text-sm sm:text-base text-gray-500 mt-1">Selecione quando deseja ser atendido</p>
             </div>
             
-            <div className="grid md:grid-cols-2 gap-6">
+            <div className="grid md:grid-cols-2 gap-4 sm:gap-6">
               <Card className="p-4 border-0 shadow-sm">
                 <Calendar
                   mode="single"
@@ -417,13 +417,13 @@ export default function Booking() {
 
         {/* Step 4: Confirmation */}
         {currentStep === 4 && !showPayment && (
-          <div className="space-y-6">
+          <div className="space-y-4 sm:space-y-6">
             <div>
-              <h2 className="text-2xl font-bold text-[#0A0A0B]">Confirmar Agendamento</h2>
-              <p className="text-gray-500 mt-1">Revise os detalhes do seu agendamento</p>
+              <h2 className="text-xl sm:text-2xl font-bold text-[#0A0A0B]">Confirmar Agendamento</h2>
+              <p className="text-sm sm:text-base text-gray-500 mt-1">Revise os detalhes do seu agendamento</p>
             </div>
 
-            <Card className="p-6 border-0 shadow-sm">
+            <Card className="p-4 sm:p-6 border-0 shadow-sm">
               <div className="space-y-6">
                 {/* Barbershop */}
                 <div className="flex items-center gap-4 pb-4 border-b">
@@ -568,51 +568,56 @@ export default function Booking() {
         )}
 
         {/* Navigation */}
-        <div className="flex items-center justify-between mt-8">
-          <Button
-            variant="outline"
-            onClick={() => setCurrentStep(currentStep - 1)}
-            disabled={currentStep === 1}
-            className="gap-2"
-          >
-            <ChevronLeft className="w-4 h-4" />
-            Voltar
-          </Button>
+        <div className="fixed bottom-0 left-0 right-0 bg-white border-t shadow-lg p-3 sm:p-4 z-40 sm:relative sm:border-0 sm:shadow-none sm:mt-8">
+          <div className="max-w-4xl mx-auto flex items-center justify-between gap-3">
+            <Button
+              variant="outline"
+              onClick={() => setCurrentStep(currentStep - 1)}
+              disabled={currentStep === 1}
+              size="sm"
+              className="gap-1 sm:gap-2 flex-1 sm:flex-none h-10 sm:h-11"
+            >
+              <ChevronLeft className="w-4 h-4" />
+              <span className="text-xs sm:text-sm">Voltar</span>
+            </Button>
 
-          {currentStep < 4 ? (
-            <Button
-              onClick={() => setCurrentStep(currentStep + 1)}
-              disabled={!canProceed()}
-              className="bg-[#C9A227] hover:bg-[#E8D48A] text-[#0A0A0B] gap-2"
-            >
-              Próximo
-              <ChevronRight className="w-4 h-4" />
-            </Button>
-          ) : !showPayment ? (
-            <Button
-              onClick={() => {
-                if (paymentSettings) {
-                  setShowPayment(true);
-                } else {
-                  handleSubmit();
-                }
-              }}
-              disabled={isSubmitting}
-              className="bg-[#C9A227] hover:bg-[#E8D48A] text-[#0A0A0B] gap-2"
-            >
-              {isSubmitting ? (
-                <>
-                  <Loader2 className="w-4 h-4 animate-spin" />
-                  Agendando...
-                </>
-              ) : (
-                <>
-                  {paymentSettings ? "Ir para Pagamento" : "Confirmar Agendamento"}
-                  <ChevronRight className="w-4 h-4" />
-                </>
-              )}
-            </Button>
-          ) : null}
+            {currentStep < 4 ? (
+              <Button
+                onClick={() => setCurrentStep(currentStep + 1)}
+                disabled={!canProceed()}
+                size="sm"
+                className="bg-[#C9A227] hover:bg-[#E8D48A] text-[#0A0A0B] gap-1 sm:gap-2 flex-1 sm:flex-none h-10 sm:h-11 active:scale-95 transition-transform"
+              >
+                <span className="text-xs sm:text-sm">Próximo</span>
+                <ChevronRight className="w-4 h-4" />
+              </Button>
+            ) : !showPayment ? (
+              <Button
+                onClick={() => {
+                  if (paymentSettings) {
+                    setShowPayment(true);
+                  } else {
+                    handleSubmit();
+                  }
+                }}
+                disabled={isSubmitting}
+                size="sm"
+                className="bg-[#C9A227] hover:bg-[#E8D48A] text-[#0A0A0B] gap-1 sm:gap-2 flex-1 sm:flex-none h-10 sm:h-11 active:scale-95 transition-transform"
+              >
+                {isSubmitting ? (
+                  <>
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                    <span className="text-xs sm:text-sm">Agendando...</span>
+                  </>
+                ) : (
+                  <>
+                    <span className="text-xs sm:text-sm">{paymentSettings ? "Pagamento" : "Confirmar"}</span>
+                    <ChevronRight className="w-4 h-4" />
+                  </>
+                )}
+              </Button>
+            ) : null}
+          </div>
         </div>
       </div>
     </div>
