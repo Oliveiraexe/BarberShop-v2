@@ -1,11 +1,65 @@
-import React from "react";
+import React, { useState, useEffect } from "react";
 import { Link } from "react-router-dom";
 import { createPageUrl } from "@/utils";
+import { base44 } from "@/api/base44Client";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-import { Star, MapPin, Clock } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Star, MapPin, Clock, Heart } from "lucide-react";
+import { toast } from "sonner";
+import { useMutation, useQueryClient, useQuery } from "@tanstack/react-query";
 
-export default function BarbershopCard({ barbershop }) {
+export default function BarbershopCard({ barbershop, distance, showFavorite = true }) {
+  const queryClient = useQueryClient();
+  const [user, setUser] = useState(null);
+
+  useEffect(() => {
+    loadUser();
+  }, []);
+
+  const loadUser = async () => {
+    try {
+      const currentUser = await base44.auth.me();
+      setUser(currentUser);
+    } catch (error) {
+      setUser(null);
+    }
+  };
+
+  const { data: favorites = [] } = useQuery({
+    queryKey: ["favorites", user?.id],
+    queryFn: () => base44.entities.FavoriteBarbershop.filter({ user_id: user.id }),
+    enabled: !!user,
+  });
+
+  const isFavorite = favorites.some(f => f.barbershop_id === barbershop.id);
+
+  const toggleFavoriteMutation = useMutation({
+    mutationFn: async () => {
+      if (isFavorite) {
+        const fav = favorites.find(f => f.barbershop_id === barbershop.id);
+        await base44.entities.FavoriteBarbershop.delete(fav.id);
+      } else {
+        await base44.entities.FavoriteBarbershop.create({
+          user_id: user.id,
+          barbershop_id: barbershop.id,
+        });
+      }
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries(["favorites"]);
+      toast.success(isFavorite ? "Removido dos favoritos" : "Adicionado aos favoritos!");
+    },
+  });
+
+  const handleFavorite = (e) => {
+    e.preventDefault();
+    if (!user) {
+      toast.error("Faça login para favoritar");
+      return;
+    }
+    toggleFavoriteMutation.mutate();
+  };
   return (
     <Link to={createPageUrl(`BarbershopDetails?id=${barbershop.id}`)}>
       <Card className="group overflow-hidden border-0 shadow-sm hover:shadow-xl transition-all duration-300 cursor-pointer">
@@ -41,8 +95,18 @@ export default function BarbershopCard({ barbershop }) {
             </div>
           </div>
           
-          {/* Status Badge */}
-          <div className="absolute top-4 right-4">
+          {/* Status and Favorite */}
+          <div className="absolute top-4 right-4 flex gap-2">
+            {showFavorite && user && (
+              <Button
+                size="icon"
+                variant="secondary"
+                className={`rounded-full w-10 h-10 ${isFavorite ? 'bg-red-500 hover:bg-red-600' : 'bg-white/90 hover:bg-white'}`}
+                onClick={handleFavorite}
+              >
+                <Heart className={`w-5 h-5 ${isFavorite ? 'fill-white text-white' : 'text-gray-700'}`} />
+              </Button>
+            )}
             <Badge className="bg-green-500 text-white border-0">
               Aberto
             </Badge>
@@ -57,17 +121,24 @@ export default function BarbershopCard({ barbershop }) {
             </p>
           )}
           
-          <div className="flex items-center gap-4 text-sm text-gray-500">
-            {barbershop.address && (
+          <div className="flex items-center justify-between gap-4 text-sm text-gray-500">
+            <div className="flex items-center gap-4">
+              {barbershop.address && (
+                <div className="flex items-center gap-1">
+                  <MapPin className="w-4 h-4" />
+                  <span className="truncate max-w-[150px]">{barbershop.city || barbershop.address}</span>
+                </div>
+              )}
               <div className="flex items-center gap-1">
-                <MapPin className="w-4 h-4" />
-                <span className="truncate max-w-[150px]">{barbershop.city || barbershop.address}</span>
+                <Clock className="w-4 h-4" />
+                <span>09:00 - 20:00</span>
               </div>
-            )}
-            <div className="flex items-center gap-1">
-              <Clock className="w-4 h-4" />
-              <span>09:00 - 20:00</span>
             </div>
+            {distance && (
+              <Badge variant="outline" className="text-[#C9A227] border-[#C9A227]">
+                {distance.toFixed(1)} km
+              </Badge>
+            )}
           </div>
         </div>
       </Card>

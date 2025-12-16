@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useMemo } from "react";
 import { base44 } from "@/api/base44Client";
 import { Link } from "react-router-dom";
 import { createPageUrl } from "@/utils";
@@ -13,7 +13,10 @@ import {
   Clock,
   Users,
   Award,
-  Trash2
+  Trash2,
+  Navigation,
+  Heart,
+  Loader2 as LoaderIcon
 } from "lucide-react";
 import {
   AlertDialog,
@@ -29,13 +32,16 @@ import { toast } from "sonner";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Badge } from "@/components/ui/badge";
 import BarbershopCard from "@/components/ui/BarbershopCard";
+import { useGeolocation, calculateDistance } from "@/components/utils/useGeolocation";
 
 export default function Home() {
   const [searchQuery, setSearchQuery] = useState("");
   const [user, setUser] = useState(null);
   const [deleteDialog, setDeleteDialog] = useState({ open: false, barbershop: null });
   const queryClient = useQueryClient();
+  const { location, error: geoError, loading: geoLoading } = useGeolocation();
 
   useEffect(() => {
     loadUser();
@@ -52,7 +58,23 @@ export default function Home() {
 
   const { data: barbershops = [], isLoading } = useQuery({
     queryKey: ["barbershops"],
-    queryFn: () => base44.entities.Barbershop.filter({ is_active: true }),
+    queryFn: async () => {
+      const shops = await base44.entities.Barbershop.filter({ is_active: true });
+      // Adicionar coordenadas mockadas para demonstração (latitude/longitude)
+      return shops.map(shop => ({
+        ...shop,
+        coordinates: shop.coordinates || {
+          latitude: -23.5505 + (Math.random() - 0.5) * 0.5,
+          longitude: -46.6333 + (Math.random() - 0.5) * 0.5
+        }
+      }));
+    },
+  });
+
+  const { data: favorites = [] } = useQuery({
+    queryKey: ["favorites", user?.id],
+    queryFn: () => base44.entities.FavoriteBarbershop.filter({ user_id: user.id }),
+    enabled: !!user,
   });
 
   const deleteMutation = useMutation({
@@ -77,9 +99,29 @@ export default function Home() {
     }
   };
 
-  const filteredBarbershops = barbershops.filter(b => 
+  // Calcular distâncias e ordenar por proximidade
+  const barbershopsWithDistance = useMemo(() => {
+    if (!location) return barbershops;
+    
+    return barbershops.map(b => ({
+      ...b,
+      distance: calculateDistance(
+        location.latitude,
+        location.longitude,
+        b.coordinates?.latitude || 0,
+        b.coordinates?.longitude || 0
+      )
+    })).sort((a, b) => a.distance - b.distance);
+  }, [barbershops, location]);
+
+  const filteredBarbershops = barbershopsWithDistance.filter(b => 
     b.name?.toLowerCase().includes(searchQuery.toLowerCase()) ||
     b.city?.toLowerCase().includes(searchQuery.toLowerCase())
+  );
+
+  const nearbyBarbershops = filteredBarbershops.filter(b => b.distance && b.distance <= 10);
+  const favoriteBarbershops = barbershops.filter(b => 
+    favorites.some(f => f.barbershop_id === b.id)
   );
 
   const stats = [
@@ -130,10 +172,22 @@ export default function Home() {
                     className="pl-12 h-14 bg-white/10 border-white/20 text-white placeholder:text-gray-400 focus:border-[#C9A227] focus:ring-[#C9A227]"
                   />
                 </div>
-                <Button className="h-14 px-8 bg-[#C9A227] hover:bg-[#E8D48A] text-[#0A0A0B] font-semibold">
-                  <MapPin className="w-5 h-5 mr-2" />
-                  Buscar
-                </Button>
+                {geoLoading ? (
+                  <Button disabled className="h-14 px-8 bg-[#C9A227] text-[#0A0A0B]">
+                    <LoaderIcon className="w-5 h-5 mr-2 animate-spin" />
+                    Localizando...
+                  </Button>
+                ) : location ? (
+                  <Badge className="h-14 px-6 bg-green-500 hover:bg-green-600 text-white border-0 flex items-center gap-2">
+                    <Navigation className="w-5 h-5" />
+                    Localização ativada
+                  </Badge>
+                ) : (
+                  <Button className="h-14 px-8 bg-[#C9A227] hover:bg-[#E8D48A] text-[#0A0A0B] font-semibold" onClick={() => window.location.reload()}>
+                    <MapPin className="w-5 h-5 mr-2" />
+                    Ativar Localização
+                  </Button>
+                )}
               </div>
               
               {/* Stats */}
@@ -187,16 +241,82 @@ export default function Home() {
         </div>
       </section>
 
+      {/* Favorites Section */}
+      {user && favoriteBarbershops.length > 0 && (
+        <section className="py-16 bg-white border-y">
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+            <div className="flex items-center gap-3 mb-8">
+              <Heart className="w-6 h-6 text-red-500 fill-red-500" />
+              <div>
+                <h2 className="text-2xl sm:text-3xl font-bold text-[#0A0A0B]">
+                  Suas Favoritas
+                </h2>
+                <p className="text-gray-500 mt-1">
+                  Barbearias que você marcou como favoritas
+                </p>
+              </div>
+            </div>
+            <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-6">
+              {favoriteBarbershops.map((barbershop) => (
+                <div key={barbershop.id} className="relative group">
+                  <BarbershopCard 
+                    barbershop={barbershop} 
+                    distance={barbershop.distance}
+                  />
+                </div>
+              ))}
+            </div>
+          </div>
+        </section>
+      )}
+
+      {/* Nearby Barbershops Section */}
+      {location && nearbyBarbershops.length > 0 && (
+        <section className="py-16 lg:py-24 bg-[#FAFAFA]">
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+            <div className="flex items-center gap-3 mb-8">
+              <Navigation className="w-6 h-6 text-[#C9A227]" />
+              <div>
+                <h2 className="text-2xl sm:text-3xl font-bold text-[#0A0A0B]">
+                  Perto de Você
+                </h2>
+                <p className="text-gray-500 mt-1">
+                  Barbearias a menos de 10km da sua localização
+                </p>
+              </div>
+            </div>
+            <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-6">
+              {nearbyBarbershops.slice(0, 6).map((barbershop) => (
+                <div key={barbershop.id} className="relative group">
+                  <BarbershopCard 
+                    barbershop={barbershop} 
+                    distance={barbershop.distance}
+                  />
+                  {user?.is_super_admin && (
+                    <button
+                      onClick={() => handleDelete(barbershop)}
+                      className="absolute top-2 right-2 p-2 bg-red-600 hover:bg-red-700 text-white rounded-lg opacity-0 group-hover:opacity-100 transition-opacity shadow-lg z-10"
+                    >
+                      <Trash2 className="w-4 h-4" />
+                    </button>
+                  )}
+                </div>
+              ))}
+            </div>
+          </div>
+        </section>
+      )}
+
       {/* Barbershops Section */}
-      <section className="py-16 lg:py-24 bg-[#FAFAFA]">
+      <section className="py-16 lg:py-24 bg-white">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="flex items-center justify-between mb-8">
             <div>
               <h2 className="text-2xl sm:text-3xl font-bold text-[#0A0A0B]">
-                Barbearias em Destaque
+                {location ? "Todas as Barbearias" : "Barbearias em Destaque"}
               </h2>
               <p className="text-gray-500 mt-1">
-                As melhores barbearias avaliadas pelos nossos clientes
+                {location ? "Ordenadas por distância" : "As melhores barbearias avaliadas pelos nossos clientes"}
               </p>
             </div>
             <Link to={createPageUrl("AllBarbershops")}>
@@ -221,13 +341,16 @@ export default function Home() {
             </div>
           ) : filteredBarbershops.length > 0 ? (
             <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-6">
-              {filteredBarbershops.map((barbershop) => (
+              {filteredBarbershops.slice(0, 9).map((barbershop) => (
                 <div key={barbershop.id} className="relative group">
-                  <BarbershopCard barbershop={barbershop} />
+                  <BarbershopCard 
+                    barbershop={barbershop} 
+                    distance={barbershop.distance}
+                  />
                   {user?.is_super_admin && (
                     <button
                       onClick={() => handleDelete(barbershop)}
-                      className="absolute top-2 right-2 p-2 bg-red-600 hover:bg-red-700 text-white rounded-lg opacity-0 group-hover:opacity-100 transition-opacity shadow-lg"
+                      className="absolute top-2 right-2 p-2 bg-red-600 hover:bg-red-700 text-white rounded-lg opacity-0 group-hover:opacity-100 transition-opacity shadow-lg z-10"
                     >
                       <Trash2 className="w-4 h-4" />
                     </button>
