@@ -33,6 +33,8 @@ import LeaveReview from './pages/LeaveReview';
 import SuperAdminPaymentSettings from './pages/SuperAdminPaymentSettings';
 import SecuritySettings from './pages/SecuritySettings';
 import AdminBarberInsights from './pages/AdminBarberInsights';
+import AdminMarketing from './pages/AdminMarketing';
+import ClientProfile from './pages/ClientProfile';
 import __Layout from './Layout.jsx';
 
 
@@ -72,6 +74,8 @@ export const PAGES = {
     "SuperAdminPaymentSettings": SuperAdminPaymentSettings,
     "SecuritySettings": SecuritySettings,
     "AdminBarberInsights": AdminBarberInsights,
+    "AdminMarketing": AdminMarketing,
+    "ClientProfile": ClientProfile,
 }
 
 export const pagesConfig = {
