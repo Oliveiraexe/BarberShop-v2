@@ -1,7 +1,9 @@
 import React, { useState, useEffect } from "react";
 import { base44 } from "@/api/base44Client";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { CreditCard, Barcode, Save, Loader2, Eye, EyeOff } from "lucide-react";
+import { Link } from "react-router-dom";
+import { createPageUrl } from "@/utils";
+import { CreditCard, Barcode, Save, Loader2, Eye, EyeOff, ArrowLeft } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Switch } from "@/components/ui/switch";
@@ -85,9 +87,16 @@ export default function SuperAdminPaymentSettings() {
       <div className="bg-white border-b">
         <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-6">
           <div className="flex items-center justify-between">
-            <div>
-              <h1 className="text-2xl font-bold text-[#0A0A0B]">Configurações de Pagamento</h1>
-              <p className="text-gray-500 mt-1">Configure os métodos de pagamento disponíveis</p>
+            <div className="flex items-center gap-4">
+              <Link to={createPageUrl("SuperAdminDashboard")}>
+                <Button variant="ghost" size="icon">
+                  <ArrowLeft className="w-5 h-5" />
+                </Button>
+              </Link>
+              <div>
+                <h1 className="text-2xl font-bold text-[#0A0A0B]">Configurações de Pagamento</h1>
+                <p className="text-gray-500 mt-1">Configure os métodos de pagamento disponíveis</p>
+              </div>
             </div>
             <Button
               onClick={handleSave}
