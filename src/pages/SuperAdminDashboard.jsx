@@ -14,7 +14,10 @@ import {
   Eye,
   Trash2,
   Ban,
-  CheckCircle
+  CheckCircle,
+  Plus,
+  Edit,
+  Database
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -28,6 +31,16 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Label } from "@/components/ui/label";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -46,7 +59,16 @@ export default function SuperAdminDashboard() {
   const queryClient = useQueryClient();
   const [user, setUser] = useState(null);
   const [searchQuery, setSearchQuery] = useState("");
+  const [searchUserQuery, setSearchUserQuery] = useState("");
   const [deleteDialog, setDeleteDialog] = useState({ open: false, barbershop: null });
+  const [deleteUserDialog, setDeleteUserDialog] = useState({ open: false, user: null });
+  const [userDialog, setUserDialog] = useState({ open: false, user: null });
+  const [userForm, setUserForm] = useState({
+    email: "",
+    full_name: "",
+    is_super_admin: false,
+    can_create_barbershop: false
+  });
 
   useEffect(() => {
     loadUser();
@@ -105,9 +127,57 @@ export default function SuperAdminDashboard() {
     },
   });
 
+  const deleteUserMutation = useMutation({
+    mutationFn: (id) => base44.entities.User.delete(id),
+    onSuccess: () => {
+      queryClient.invalidateQueries(["allUsers"]);
+      toast.success("Usuário excluído!");
+      setDeleteUserDialog({ open: false, user: null });
+    },
+    onError: () => {
+      toast.error("Erro ao excluir usuário");
+    }
+  });
+
+  const updateUserMutation = useMutation({
+    mutationFn: ({ id, data }) => base44.entities.User.update(id, data),
+    onSuccess: () => {
+      queryClient.invalidateQueries(["allUsers"]);
+      toast.success("Usuário atualizado!");
+      setUserDialog({ open: false, user: null });
+    },
+  });
+
+  const handleEditUser = (user) => {
+    setUserForm({
+      email: user.email || "",
+      full_name: user.full_name || "",
+      is_super_admin: user.is_super_admin || false,
+      can_create_barbershop: user.can_create_barbershop || false
+    });
+    setUserDialog({ open: true, user });
+  };
+
+  const handleSaveUser = () => {
+    if (!userDialog.user) return;
+    updateUserMutation.mutate({
+      id: userDialog.user.id,
+      data: {
+        full_name: userForm.full_name,
+        is_super_admin: userForm.is_super_admin,
+        can_create_barbershop: userForm.can_create_barbershop
+      }
+    });
+  };
+
   const filteredBarbershops = barbershops.filter(b =>
     b.name?.toLowerCase().includes(searchQuery.toLowerCase()) ||
     b.city?.toLowerCase().includes(searchQuery.toLowerCase())
+  );
+
+  const filteredUsers = users.filter(u =>
+    u.email?.toLowerCase().includes(searchUserQuery.toLowerCase()) ||
+    u.full_name?.toLowerCase().includes(searchUserQuery.toLowerCase())
   );
 
   const stats = [
@@ -184,8 +254,26 @@ export default function SuperAdminDashboard() {
           ))}
         </div>
 
-        {/* Barbershops Table */}
-        <Card className="border-0 shadow-sm">
+        {/* Tabs */}
+        <Tabs defaultValue="barbershops" className="w-full">
+          <TabsList className="mb-6">
+            <TabsTrigger value="barbershops" className="gap-2">
+              <Building2 className="w-4 h-4" />
+              Barbearias
+            </TabsTrigger>
+            <TabsTrigger value="users" className="gap-2">
+              <Users className="w-4 h-4" />
+              Usuários
+            </TabsTrigger>
+            <TabsTrigger value="data" className="gap-2">
+              <Database className="w-4 h-4" />
+              Dados
+            </TabsTrigger>
+          </TabsList>
+
+          {/* Barbershops Tab */}
+          <TabsContent value="barbershops">
+            <Card className="border-0 shadow-sm">
           <div className="p-6 border-b">
             <div className="flex items-center justify-between mb-4">
               <h2 className="text-xl font-bold">Todas as Barbearias</h2>
@@ -291,9 +379,131 @@ export default function SuperAdminDashboard() {
             </Table>
           </div>
         </Card>
+          </TabsContent>
+
+          {/* Users Tab */}
+          <TabsContent value="users">
+            <Card className="border-0 shadow-sm">
+              <div className="p-6 border-b">
+                <div className="flex items-center justify-between mb-4">
+                  <h2 className="text-xl font-bold">Todos os Usuários</h2>
+                  <div className="relative">
+                    <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
+                    <Input
+                      placeholder="Buscar usuário..."
+                      value={searchUserQuery}
+                      onChange={(e) => setSearchUserQuery(e.target.value)}
+                      className="pl-10 w-64"
+                    />
+                  </div>
+                </div>
+              </div>
+
+              <div className="overflow-x-auto">
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Nome</TableHead>
+                      <TableHead>Email</TableHead>
+                      <TableHead>Tipo</TableHead>
+                      <TableHead>Super Admin</TableHead>
+                      <TableHead>Data Criação</TableHead>
+                      <TableHead className="text-right">Ações</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {filteredUsers.length > 0 ? (
+                      filteredUsers.map((userItem) => (
+                        <TableRow key={userItem.id}>
+                          <TableCell className="font-medium">{userItem.full_name || "-"}</TableCell>
+                          <TableCell>{userItem.email}</TableCell>
+                          <TableCell>
+                            <Badge variant={userItem.can_create_barbershop ? "default" : "outline"}>
+                              {userItem.can_create_barbershop ? "Dono" : "Cliente"}
+                            </Badge>
+                          </TableCell>
+                          <TableCell>
+                            {userItem.is_super_admin ? (
+                              <Badge className="bg-red-100 text-red-800">
+                                <Shield className="w-3 h-3 mr-1" />
+                                Sim
+                              </Badge>
+                            ) : (
+                              <span className="text-gray-400">Não</span>
+                            )}
+                          </TableCell>
+                          <TableCell>
+                            {format(new Date(userItem.created_date), "dd/MM/yyyy", { locale: ptBR })}
+                          </TableCell>
+                          <TableCell className="text-right">
+                            <div className="flex items-center justify-end gap-2">
+                              <Button
+                                variant="ghost"
+                                size="icon"
+                                className="text-blue-600"
+                                onClick={() => handleEditUser(userItem)}
+                              >
+                                <Edit className="w-4 h-4" />
+                              </Button>
+                              <Button
+                                variant="ghost"
+                                size="icon"
+                                className="text-red-600"
+                                onClick={() => setDeleteUserDialog({ open: true, user: userItem })}
+                                disabled={userItem.id === user.id}
+                              >
+                                <Trash2 className="w-4 h-4" />
+                              </Button>
+                            </div>
+                          </TableCell>
+                        </TableRow>
+                      ))
+                    ) : (
+                      <TableRow>
+                        <TableCell colSpan={6} className="text-center py-8 text-gray-500">
+                          Nenhum usuário encontrado
+                        </TableCell>
+                      </TableRow>
+                    )}
+                  </TableBody>
+                </Table>
+              </div>
+            </Card>
+          </TabsContent>
+
+          {/* Data Management Tab */}
+          <TabsContent value="data">
+            <Card className="border-0 shadow-sm p-6">
+              <h2 className="text-xl font-bold mb-4">Gerenciamento de Dados</h2>
+              <p className="text-gray-600 mb-6">
+                Acesse o dashboard do Base44 para gerenciar todas as entidades do sistema
+              </p>
+              <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                {[
+                  { name: "Appointments", label: "Agendamentos", icon: TrendingUp },
+                  { name: "Service", label: "Serviços", icon: Building2 },
+                  { name: "Barber", label: "Barbeiros", icon: Users },
+                  { name: "Review", label: "Avaliações", icon: CheckCircle },
+                  { name: "Voucher", label: "Vouchers", icon: DollarSign },
+                  { name: "LoyaltyProgram", label: "Fidelidade", icon: Shield },
+                ].map((entity) => (
+                  <Card key={entity.name} className="p-4 hover:shadow-md transition-shadow cursor-pointer border-2">
+                    <div className="flex items-center gap-3">
+                      <entity.icon className="w-8 h-8 text-[#C9A227]" />
+                      <div>
+                        <p className="font-semibold">{entity.label}</p>
+                        <p className="text-xs text-gray-500">Gerenciar via Base44</p>
+                      </div>
+                    </div>
+                  </Card>
+                ))}
+              </div>
+            </Card>
+          </TabsContent>
+        </Tabs>
       </div>
 
-      {/* Delete Dialog */}
+      {/* Delete Barbershop Dialog */}
       <AlertDialog open={deleteDialog.open} onOpenChange={(open) => !open && setDeleteDialog({ open: false, barbershop: null })}>
         <AlertDialogContent>
           <AlertDialogHeader>
@@ -315,6 +525,84 @@ export default function SuperAdminDashboard() {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+
+      {/* Delete User Dialog */}
+      <AlertDialog open={deleteUserDialog.open} onOpenChange={(open) => !open && setDeleteUserDialog({ open: false, user: null })}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Excluir Usuário</AlertDialogTitle>
+            <AlertDialogDescription>
+              Tem certeza que deseja excluir o usuário <strong>{deleteUserDialog.user?.email}</strong>?
+              Esta ação não pode ser desfeita.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancelar</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={() => deleteUserMutation.mutate(deleteUserDialog.user.id)}
+              className="bg-red-600 hover:bg-red-700"
+            >
+              {deleteUserMutation.isPending && <Loader2 className="w-4 h-4 animate-spin mr-2" />}
+              Excluir
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      {/* Edit User Dialog */}
+      <Dialog open={userDialog.open} onOpenChange={(open) => !open && setUserDialog({ open: false, user: null })}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Editar Usuário</DialogTitle>
+            <DialogDescription>
+              Atualize as informações e permissões do usuário
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-4">
+            <div>
+              <Label>Email</Label>
+              <Input value={userForm.email} disabled className="bg-gray-50" />
+            </div>
+            <div>
+              <Label>Nome Completo</Label>
+              <Input
+                value={userForm.full_name}
+                onChange={(e) => setUserForm(prev => ({ ...prev, full_name: e.target.value }))}
+                placeholder="Nome do usuário"
+              />
+            </div>
+            <div className="flex items-center gap-4">
+              <label className="flex items-center gap-2 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={userForm.is_super_admin}
+                  onChange={(e) => setUserForm(prev => ({ ...prev, is_super_admin: e.target.checked }))}
+                  className="w-4 h-4"
+                />
+                <span className="text-sm">Super Admin</span>
+              </label>
+              <label className="flex items-center gap-2 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={userForm.can_create_barbershop}
+                  onChange={(e) => setUserForm(prev => ({ ...prev, can_create_barbershop: e.target.checked }))}
+                  className="w-4 h-4"
+                />
+                <span className="text-sm">Pode Criar Barbearia</span>
+              </label>
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setUserDialog({ open: false, user: null })}>
+              Cancelar
+            </Button>
+            <Button onClick={handleSaveUser} disabled={updateUserMutation.isPending}>
+              {updateUserMutation.isPending && <Loader2 className="w-4 h-4 animate-spin mr-2" />}
+              Salvar
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
