@@ -26,6 +26,10 @@ import AllBarbershops from './pages/AllBarbershops';
 import SuperAdminDashboard from './pages/SuperAdminDashboard';
 import AdminProfile from './pages/AdminProfile';
 import Checkout from './pages/Checkout';
+import BarberDashboard from './pages/BarberDashboard';
+import BarberAvailability from './pages/BarberAvailability';
+import BarberServices from './pages/BarberServices';
+import LeaveReview from './pages/LeaveReview';
 import __Layout from './Layout.jsx';
 
 
@@ -58,6 +62,10 @@ export const PAGES = {
     "SuperAdminDashboard": SuperAdminDashboard,
     "AdminProfile": AdminProfile,
     "Checkout": Checkout,
+    "BarberDashboard": BarberDashboard,
+    "BarberAvailability": BarberAvailability,
+    "BarberServices": BarberServices,
+    "LeaveReview": LeaveReview,
 }
 
 export const pagesConfig = {

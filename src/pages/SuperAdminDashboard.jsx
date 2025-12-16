@@ -17,12 +17,15 @@ import {
   CheckCircle,
   Plus,
   Edit,
-  Database
+  Database,
+  Menu,
+  Calendar
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
+import Sidebar from "@/components/admin/Sidebar";
 import {
   Table,
   TableBody,
@@ -60,9 +63,12 @@ export default function SuperAdminDashboard() {
   const [user, setUser] = useState(null);
   const [searchQuery, setSearchQuery] = useState("");
   const [searchUserQuery, setSearchUserQuery] = useState("");
+  const [searchBookingQuery, setSearchBookingQuery] = useState("");
   const [deleteDialog, setDeleteDialog] = useState({ open: false, barbershop: null });
   const [deleteUserDialog, setDeleteUserDialog] = useState({ open: false, user: null });
   const [userDialog, setUserDialog] = useState({ open: false, user: null });
+  const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [activeTab, setActiveTab] = useState("barbershops");
   const [userForm, setUserForm] = useState({
     email: "",
     full_name: "",
@@ -105,8 +111,14 @@ export default function SuperAdminDashboard() {
 
   const { data: appointments = [] } = useQuery({
     queryKey: ["allAppointments"],
-    queryFn: () => base44.entities.Appointment.list("-created_date", 100),
+    queryFn: () => base44.entities.Appointment.list("-created_date", 200),
     enabled: !!user,
+  });
+
+  const { data: allBarbershops = [] } = useQuery({
+    queryKey: ["barbershopsForBookings"],
+    queryFn: () => base44.entities.Barbershop.list(),
+    enabled: !!user && activeTab === "bookings",
   });
 
   const toggleStatusMutation = useMutation({
@@ -180,6 +192,16 @@ export default function SuperAdminDashboard() {
     u.full_name?.toLowerCase().includes(searchUserQuery.toLowerCase())
   );
 
+  const filteredAppointments = appointments.filter(a =>
+    a.client_name?.toLowerCase().includes(searchBookingQuery.toLowerCase()) ||
+    a.service_name?.toLowerCase().includes(searchBookingQuery.toLowerCase())
+  );
+
+  const getBarbershopName = (id) => {
+    const shop = allBarbershops.find(b => b.id === id);
+    return shop?.name || "N/A";
+  };
+
   const stats = [
     {
       icon: Building2,
@@ -220,17 +242,37 @@ export default function SuperAdminDashboard() {
   }
 
   return (
-    <div className="min-h-screen bg-[#FAFAFA]">
+    <div className="min-h-screen bg-[#FAFAFA] lg:pl-64">
+      {/* Sidebar */}
+      <Sidebar 
+        isOpen={sidebarOpen} 
+        onClose={() => setSidebarOpen(false)}
+        currentTab={activeTab}
+        onTabChange={setActiveTab}
+      />
+
       {/* Header */}
-      <div className="bg-[#0A0A0B] border-b border-[#2A2A2B]">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6">
-          <div className="flex items-center gap-3">
-            <div className="w-12 h-12 rounded-xl bg-gradient-to-br from-red-500 to-red-600 flex items-center justify-center">
-              <Shield className="w-6 h-6 text-white" />
-            </div>
-            <div>
-              <h1 className="text-2xl font-bold text-white">Super Admin</h1>
-              <p className="text-gray-400 text-sm">Painel de controle geral do sistema</p>
+      <div className="bg-white border-b sticky top-0 z-30">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-4">
+              <Button
+                variant="ghost"
+                size="icon"
+                className="lg:hidden"
+                onClick={() => setSidebarOpen(true)}
+              >
+                <Menu className="w-6 h-6" />
+              </Button>
+              <div>
+                <h1 className="text-xl font-bold text-[#0A0A0B]">
+                  {activeTab === "barbershops" && "Barbearias"}
+                  {activeTab === "users" && "Usuários"}
+                  {activeTab === "bookings" && "Agendamentos"}
+                  {activeTab === "data" && "Gerenciar Dados"}
+                </h1>
+                <p className="text-sm text-gray-500">Painel de controle super admin</p>
+              </div>
             </div>
           </div>
         </div>
@@ -254,25 +296,8 @@ export default function SuperAdminDashboard() {
           ))}
         </div>
 
-        {/* Tabs */}
-        <Tabs defaultValue="barbershops" className="w-full">
-          <TabsList className="mb-6">
-            <TabsTrigger value="barbershops" className="gap-2">
-              <Building2 className="w-4 h-4" />
-              Barbearias
-            </TabsTrigger>
-            <TabsTrigger value="users" className="gap-2">
-              <Users className="w-4 h-4" />
-              Usuários
-            </TabsTrigger>
-            <TabsTrigger value="data" className="gap-2">
-              <Database className="w-4 h-4" />
-              Dados
-            </TabsTrigger>
-          </TabsList>
-
-          {/* Barbershops Tab */}
-          <TabsContent value="barbershops">
+        {/* Content based on activeTab */}
+        {activeTab === "barbershops" && (
             <Card className="border-0 shadow-sm">
           <div className="p-6 border-b">
             <div className="flex items-center justify-between mb-4">
@@ -379,10 +404,10 @@ export default function SuperAdminDashboard() {
             </Table>
           </div>
         </Card>
-          </TabsContent>
+        )}
 
-          {/* Users Tab */}
-          <TabsContent value="users">
+        {/* Users Tab */}
+        {activeTab === "users" && (
             <Card className="border-0 shadow-sm">
               <div className="p-6 border-b">
                 <div className="flex items-center justify-between mb-4">
@@ -469,10 +494,76 @@ export default function SuperAdminDashboard() {
                 </Table>
               </div>
             </Card>
-          </TabsContent>
+        )}
 
-          {/* Data Management Tab */}
-          <TabsContent value="data">
+        {/* Bookings Tab */}
+        {activeTab === "bookings" && (
+            <Card className="border-0 shadow-sm">
+              <div className="p-6 border-b">
+                <div className="flex items-center justify-between mb-4">
+                  <h2 className="text-xl font-bold">Todos os Agendamentos</h2>
+                  <div className="relative">
+                    <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
+                    <Input
+                      placeholder="Buscar agendamento..."
+                      value={searchBookingQuery}
+                      onChange={(e) => setSearchBookingQuery(e.target.value)}
+                      className="pl-10 w-64"
+                    />
+                  </div>
+                </div>
+              </div>
+
+              <div className="overflow-x-auto">
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Cliente</TableHead>
+                      <TableHead>Barbearia</TableHead>
+                      <TableHead>Serviço</TableHead>
+                      <TableHead>Data</TableHead>
+                      <TableHead>Horário</TableHead>
+                      <TableHead>Valor</TableHead>
+                      <TableHead>Status</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {filteredAppointments.length > 0 ? (
+                      filteredAppointments.slice(0, 50).map((appointment) => (
+                        <TableRow key={appointment.id}>
+                          <TableCell className="font-medium">{appointment.client_name}</TableCell>
+                          <TableCell>{getBarbershopName(appointment.barbershop_id)}</TableCell>
+                          <TableCell>{appointment.service_name}</TableCell>
+                          <TableCell>{format(new Date(appointment.date), "dd/MM/yyyy", { locale: ptBR })}</TableCell>
+                          <TableCell>{appointment.time}</TableCell>
+                          <TableCell>R$ {appointment.service_price?.toFixed(2)}</TableCell>
+                          <TableCell>
+                            <Badge className={
+                              appointment.status === "completed" ? "bg-green-100 text-green-800" :
+                              appointment.status === "confirmed" ? "bg-blue-100 text-blue-800" :
+                              appointment.status === "cancelled" ? "bg-red-100 text-red-800" :
+                              "bg-yellow-100 text-yellow-800"
+                            }>
+                              {appointment.status}
+                            </Badge>
+                          </TableCell>
+                        </TableRow>
+                      ))
+                    ) : (
+                      <TableRow>
+                        <TableCell colSpan={7} className="text-center py-8 text-gray-500">
+                          Nenhum agendamento encontrado
+                        </TableCell>
+                      </TableRow>
+                    )}
+                  </TableBody>
+                </Table>
+              </div>
+            </Card>
+        )}
+
+        {/* Data Management Tab */}
+        {activeTab === "data" && (
             <Card className="border-0 shadow-sm p-6">
               <h2 className="text-xl font-bold mb-4">Gerenciamento de Dados</h2>
               <p className="text-gray-600 mb-6">
@@ -499,8 +590,7 @@ export default function SuperAdminDashboard() {
                 ))}
               </div>
             </Card>
-          </TabsContent>
-        </Tabs>
+        )}
       </div>
 
       {/* Delete Barbershop Dialog */}
