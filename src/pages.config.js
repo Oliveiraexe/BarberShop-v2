@@ -35,6 +35,8 @@ import SecuritySettings from './pages/SecuritySettings';
 import AdminBarberInsights from './pages/AdminBarberInsights';
 import AdminMarketing from './pages/AdminMarketing';
 import ClientProfile from './pages/ClientProfile';
+import AdminProducts from './pages/AdminProducts';
+import AdminReviewAnalysis from './pages/AdminReviewAnalysis';
 import __Layout from './Layout.jsx';
 
 
@@ -76,6 +78,8 @@ export const PAGES = {
     "AdminBarberInsights": AdminBarberInsights,
     "AdminMarketing": AdminMarketing,
     "ClientProfile": ClientProfile,
+    "AdminProducts": AdminProducts,
+    "AdminReviewAnalysis": AdminReviewAnalysis,
 }
 
 export const pagesConfig = {

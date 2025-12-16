@@ -21,7 +21,8 @@ import {
   Ticket,
   Shield,
   Building2,
-  Sparkles
+  Sparkles,
+  Package
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet";
@@ -483,6 +484,14 @@ export default function Layout({ children, currentPageName }) {
                         <Link to={createPageUrl("AdminReviews")} onClick={() => setIsOpen(false)}
                           className="flex items-center gap-3 px-4 py-3 rounded-lg text-sm font-medium text-gray-400 hover:bg-[#1A1A1B]">
                           <Star className="w-5 h-5" />Avaliações
+                        </Link>
+                        <Link to={createPageUrl("AdminReviewAnalysis")} onClick={() => setIsOpen(false)}
+                          className="flex items-center gap-3 px-4 py-3 rounded-lg text-sm font-medium text-gray-400 hover:bg-[#1A1A1B]">
+                          <Sparkles className="w-5 h-5" />Análise IA
+                        </Link>
+                        <Link to={createPageUrl("AdminProducts")} onClick={() => setIsOpen(false)}
+                          className="flex items-center gap-3 px-4 py-3 rounded-lg text-sm font-medium text-gray-400 hover:bg-[#1A1A1B]">
+                          <Package className="w-5 h-5" />Produtos
                         </Link>
 
                         <div className="px-2 py-2 text-xs font-semibold text-gray-500 uppercase">Configurações</div>
