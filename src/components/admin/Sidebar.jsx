@@ -11,7 +11,8 @@ import {
   Shield,
   Database,
   CreditCard,
-  Package
+  Package,
+  FileText
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -26,6 +27,7 @@ const menuItems = [
   { icon: Database, label: "Dados", page: "SuperAdminDashboard", tab: "data" },
   { icon: CreditCard, label: "Pagamentos", page: "SuperAdminPaymentSettings", isPage: true },
   { icon: Shield, label: "Segurança", page: "SecuritySettings", isPage: true },
+  { icon: FileText, label: "Instalação", page: "InstalacaoExterna", isPage: true },
 ];
 
 export default function Sidebar({ isOpen, onClose, currentTab, onTabChange }) {
