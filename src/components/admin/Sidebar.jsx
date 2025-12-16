@@ -20,7 +20,7 @@ const menuItems = [
   { icon: Users, label: "Usuários", page: "SuperAdminDashboard", tab: "users" },
   { icon: Calendar, label: "Agendamentos", page: "SuperAdminDashboard", tab: "bookings" },
   { icon: Database, label: "Dados", page: "SuperAdminDashboard", tab: "data" },
-  { icon: Settings, label: "Configurações", page: "SuperAdminSettings" },
+  { icon: Settings, label: "Pagamentos", page: "SuperAdminPaymentSettings", isPage: true },
 ];
 
 export default function Sidebar({ isOpen, onClose, currentTab, onTabChange }) {
@@ -65,6 +65,20 @@ export default function Sidebar({ isOpen, onClose, currentTab, onTabChange }) {
         <nav className="p-4 space-y-2">
           {menuItems.map((item) => {
             const isActive = item.tab ? currentTab === item.tab : false;
+            
+            if (item.isPage) {
+              return (
+                <Link
+                  key={item.label}
+                  to={createPageUrl(item.page)}
+                  onClick={onClose}
+                  className="w-full flex items-center gap-3 px-4 py-3 rounded-lg text-sm font-medium transition-all text-gray-400 hover:bg-[#1A1A1B] hover:text-white"
+                >
+                  <item.icon className="w-5 h-5" />
+                  {item.label}
+                </Link>
+              );
+            }
             
             return (
               <button
