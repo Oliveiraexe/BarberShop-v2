@@ -12,7 +12,6 @@ import {
   Loader2,
   CheckCircle,
   ArrowRight,
-  Shield,
   Sparkles
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -22,11 +21,10 @@ import { Textarea } from "@/components/ui/textarea";
 import { Card } from "@/components/ui/card";
 import { toast } from "sonner";
 import PhoneInput from "@/components/utils/PhoneInput";
-import { useRecaptcha } from "@/components/utils/useRecaptcha";
+
 
 export default function CreateBarbershop() {
   const navigate = useNavigate();
-  const { verifyRecaptcha } = useRecaptcha();
   const [user, setUser] = useState(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isGeneratingWithAI, setIsGeneratingWithAI] = useState(false);
@@ -206,14 +204,6 @@ export default function CreateBarbershop() {
     setIsSubmitting(true);
 
     try {
-      // VERIFICAÇÃO DE CAPTCHA
-      const captchaValid = await verifyRecaptcha("create_barbershop");
-      if (!captchaValid) {
-        toast.error("❌ Verificação de segurança falhou. Tente novamente.");
-        setIsSubmitting(false);
-        return;
-      }
-
       const slug = formData.name
         .toLowerCase()
         .replace(/[^a-z0-9]+/g, "-")
@@ -523,11 +513,7 @@ export default function CreateBarbershop() {
               )}
             </Button>
 
-            {/* reCAPTCHA Badge Info */}
-            <p className="text-xs text-gray-500 text-center flex items-center justify-center gap-1">
-              <Shield className="w-3 h-3" />
-              Protegido por reCAPTCHA v3
-            </p>
+
           </form>
         </Card>
       </div>
