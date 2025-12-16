@@ -20,7 +20,8 @@ const menuItems = [
   { icon: Users, label: "Usuários", page: "SuperAdminDashboard", tab: "users" },
   { icon: Calendar, label: "Agendamentos", page: "SuperAdminDashboard", tab: "bookings" },
   { icon: Database, label: "Dados", page: "SuperAdminDashboard", tab: "data" },
-  { icon: Settings, label: "Pagamentos", page: "SuperAdminPaymentSettings", isPage: true },
+  { icon: CreditCard, label: "Pagamentos", page: "SuperAdminPaymentSettings", isPage: true },
+  { icon: Shield, label: "Segurança", page: "SecuritySettings", isPage: true },
 ];
 
 export default function Sidebar({ isOpen, onClose, currentTab, onTabChange }) {

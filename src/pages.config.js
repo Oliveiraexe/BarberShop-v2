@@ -31,6 +31,7 @@ import BarberAvailability from './pages/BarberAvailability';
 import BarberServices from './pages/BarberServices';
 import LeaveReview from './pages/LeaveReview';
 import SuperAdminPaymentSettings from './pages/SuperAdminPaymentSettings';
+import SecuritySettings from './pages/SecuritySettings';
 import __Layout from './Layout.jsx';
 
 
@@ -68,6 +69,7 @@ export const PAGES = {
     "BarberServices": BarberServices,
     "LeaveReview": LeaveReview,
     "SuperAdminPaymentSettings": SuperAdminPaymentSettings,
+    "SecuritySettings": SecuritySettings,
 }
 
 export const pagesConfig = {
