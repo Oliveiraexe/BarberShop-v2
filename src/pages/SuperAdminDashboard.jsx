@@ -900,8 +900,8 @@ Obrigado pela preferência!
                     {filteredSubscriptions.length > 0 ? (
                       filteredSubscriptions.map((subscription) => {
                         const barbershop = barbershops.find(b => b.id === subscription.barbershop_id);
-                        const plans = { basic: 49.90, pro: 99.90, free: 0 };
-                        const price = plans[subscription.plan_slug] || 0;
+                        const plan = plans.find(p => p.slug === subscription.plan_slug);
+                        const price = subscription.billing_cycle === "yearly" ? (plan?.yearly_price || 0) : (plan?.monthly_price || 0);
                         const isExpired = subscription.current_period_end && new Date(subscription.current_period_end) < new Date();
                         
                         return (
