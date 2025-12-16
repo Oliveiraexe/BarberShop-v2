@@ -40,6 +40,7 @@ import AdminReviewAnalysis from './pages/AdminReviewAnalysis';
 import DocumentacaoSistema from './pages/DocumentacaoSistema';
 import InstalacaoExterna from './pages/InstalacaoExterna';
 import EstruturaBancoDados from './pages/EstruturaBancoDados';
+import MigracaoSupabase from './pages/MigracaoSupabase';
 import __Layout from './Layout.jsx';
 
 
@@ -86,6 +87,7 @@ export const PAGES = {
     "DocumentacaoSistema": DocumentacaoSistema,
     "InstalacaoExterna": InstalacaoExterna,
     "EstruturaBancoDados": EstruturaBancoDados,
+    "MigracaoSupabase": MigracaoSupabase,
 }
 
 export const pagesConfig = {
