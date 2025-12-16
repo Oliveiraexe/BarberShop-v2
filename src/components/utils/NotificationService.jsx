@@ -101,9 +101,7 @@ export class NotificationService {
         const cleanPhone = recipient.phone.replace(/\D/g, '');
         const whatsappMessage = `${subject}\n\n${message}`;
         
-        // Usar API do WhatsApp Business via webhook ou serviço
-        // Por enquanto, simular envio (você deve integrar com um provedor real)
-        await this.sendWhatsAppMessage(cleanPhone, whatsappMessage);
+        await this.sendWhatsAppMessage(cleanPhone, whatsappMessage, barbershop_id);
         status = "sent";
       }
       
@@ -157,32 +155,114 @@ export class NotificationService {
     }
   }
   
-  // WhatsApp via API (integrar com provedor real)
-  static async sendWhatsAppMessage(phone, message) {
+  // WhatsApp via API - Integração Real
+  static async sendWhatsAppMessage(phone, message, barbershop_id) {
     try {
-      // EXEMPLO: Integração com WhatsApp Business API
-      // Você precisa configurar um provedor (Twilio, 360Dialog, etc)
+      // Buscar configuração do WhatsApp
+      const configResult = await base44.entities.WhatsAppConfig.filter({ 
+        barbershop_id,
+        enabled: true 
+      });
       
-      const response = await fetch('https://api.whatsapp-provider.com/send', {
+      if (configResult.length === 0) {
+        throw new Error('WhatsApp não configurado');
+      }
+      
+      const config = configResult[0];
+      const cleanPhone = phone.replace(/\D/g, '');
+      
+      // Enviar baseado no provedor
+      if (config.provider === 'twilio') {
+        return await this.sendViaTwilio(config, cleanPhone, message);
+      } else if (config.provider === '360dialog') {
+        return await this.sendVia360Dialog(config, cleanPhone, message);
+      } else if (config.provider === 'whatsapp_cloud') {
+        return await this.sendViaWhatsAppCloud(config, cleanPhone, message);
+      }
+      
+      throw new Error('Provedor não suportado');
+    } catch (error) {
+      console.error('WhatsApp error:', error);
+      throw error;
+    }
+  }
+  
+  // Twilio WhatsApp
+  static async sendViaTwilio(config, phone, message) {
+    const auth = btoa(`${config.business_account_id}:${config.api_key}`);
+    
+    const response = await fetch(
+      `https://api.twilio.com/2010-04-01/Accounts/${config.business_account_id}/Messages.json`,
+      {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/x-www-form-urlencoded',
+          'Authorization': `Basic ${auth}`
+        },
+        body: new URLSearchParams({
+          From: `whatsapp:${config.from_number}`,
+          To: `whatsapp:+55${phone}`,
+          Body: message
+        })
+      }
+    );
+    
+    if (!response.ok) {
+      const error = await response.json();
+      throw new Error(`Twilio error: ${error.message}`);
+    }
+    
+    return await response.json();
+  }
+  
+  // 360Dialog WhatsApp
+  static async sendVia360Dialog(config, phone, message) {
+    const response = await fetch('https://waba.360dialog.io/v1/messages', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'D360-API-KEY': config.api_key
+      },
+      body: JSON.stringify({
+        to: `55${phone}`,
+        type: 'text',
+        text: { body: message }
+      })
+    });
+    
+    if (!response.ok) {
+      const error = await response.json();
+      throw new Error(`360Dialog error: ${error.message}`);
+    }
+    
+    return await response.json();
+  }
+  
+  // WhatsApp Cloud API (Meta)
+  static async sendViaWhatsAppCloud(config, phone, message) {
+    const response = await fetch(
+      `https://graph.facebook.com/v18.0/${config.phone_number_id}/messages`,
+      {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          'Authorization': 'Bearer YOUR_API_KEY' // Configure via secrets
+          'Authorization': `Bearer ${config.api_key}`
         },
         body: JSON.stringify({
-          to: `+55${phone}`,
-          message: message
+          messaging_product: 'whatsapp',
+          to: `55${phone}`,
+          type: 'text',
+          text: { body: message }
         })
-      });
-      
-      if (!response.ok) throw new Error('WhatsApp send failed');
-      return await response.json();
-    } catch (error) {
-      console.error('WhatsApp error:', error);
-      // Em produção, por enquanto apenas loga
-      // Você pode usar base44.integrations.Core.InvokeLLM como alternativa temporária
-      return { status: 'pending' };
+      }
+    );
+    
+    if (!response.ok) {
+      const error = await response.json();
+      throw new Error(`WhatsApp Cloud error: ${error.error?.message}`);
     }
+    
+    return await response.json();
   }
   
   // SMS via API (integrar com provedor real)

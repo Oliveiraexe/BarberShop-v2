@@ -14,7 +14,9 @@ import {
   Clock,
   User,
   Scissors,
-  TrendingUp
+  TrendingUp,
+  Eye,
+  EyeOff
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -22,9 +24,259 @@ import { Switch } from "@/components/ui/switch";
 import { Label } from "@/components/ui/label";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Badge } from "@/components/ui/badge";
+import { Input } from "@/components/ui/input";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { toast } from "sonner";
 import { format } from "date-fns";
 import { ptBR } from "date-fns/locale";
+
+function WhatsAppConfiguration({ barbershopId }) {
+  const queryClient = useQueryClient();
+  const [config, setConfig] = useState({
+    enabled: false,
+    provider: "twilio",
+    phone_number_id: "",
+    business_account_id: "",
+    api_key: "",
+    api_secret: "",
+    from_number: ""
+  });
+  const [showApiKey, setShowApiKey] = useState(false);
+  const [showApiSecret, setShowApiSecret] = useState(false);
+  const [testing, setTesting] = useState(false);
+
+  const { data: whatsappConfig } = useQuery({
+    queryKey: ["whatsappConfig", barbershopId],
+    queryFn: async () => {
+      const result = await base44.entities.WhatsAppConfig.filter({ barbershop_id: barbershopId });
+      if (result.length > 0) {
+        setConfig(result[0]);
+        return result[0];
+      }
+      return null;
+    },
+  });
+
+  const saveMutation = useMutation({
+    mutationFn: async (data) => {
+      if (whatsappConfig) {
+        return base44.entities.WhatsAppConfig.update(whatsappConfig.id, data);
+      }
+      return base44.entities.WhatsAppConfig.create({ ...data, barbershop_id: barbershopId });
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries(["whatsappConfig"]);
+      toast.success("Configuração salva!");
+    },
+  });
+
+  const handleSave = () => {
+    saveMutation.mutate(config);
+  };
+
+  const handleTest = async () => {
+    setTesting(true);
+    try {
+      // Testar envio
+      const response = await fetch('/api/test-whatsapp', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ config })
+      });
+      
+      if (response.ok) {
+        toast.success("Teste enviado! Verifique seu WhatsApp.");
+      } else {
+        toast.error("Erro no teste. Verifique as credenciais.");
+      }
+    } catch (error) {
+      toast.error("Erro ao testar: " + error.message);
+    } finally {
+      setTesting(false);
+    }
+  };
+
+  return (
+    <div className="space-y-6">
+      <Card className="p-6 border-2 border-green-200 bg-green-50">
+        <div className="flex gap-4">
+          <MessageSquare className="w-8 h-8 text-green-600" />
+          <div>
+            <h3 className="font-semibold text-green-900 mb-2">💬 Configure WhatsApp Business API</h3>
+            <p className="text-green-800 text-sm mb-3">
+              Escolha um provedor e configure as credenciais para enviar mensagens automáticas via WhatsApp.
+            </p>
+            <div className="bg-white rounded-lg p-3 text-sm text-gray-700">
+              <p className="font-semibold mb-2">Provedores suportados:</p>
+              <ul className="space-y-1 list-disc list-inside">
+                <li><strong>Twilio:</strong> Fácil integração, planos pagos (<a href="https://www.twilio.com/whatsapp" target="_blank" className="text-blue-600 underline">twilio.com/whatsapp</a>)</li>
+                <li><strong>360Dialog:</strong> Partner oficial do WhatsApp (<a href="https://www.360dialog.com" target="_blank" className="text-blue-600 underline">360dialog.com</a>)</li>
+                <li><strong>WhatsApp Cloud API:</strong> Direto do Meta/Facebook (<a href="https://developers.facebook.com/docs/whatsapp" target="_blank" className="text-blue-600 underline">developers.facebook.com</a>)</li>
+              </ul>
+            </div>
+          </div>
+        </div>
+      </Card>
+
+      <Card className="p-6">
+        <div className="space-y-6">
+          <div>
+            <Label>Provedor de WhatsApp *</Label>
+            <Select
+              value={config.provider}
+              onValueChange={(value) => setConfig(prev => ({ ...prev, provider: value }))}
+            >
+              <SelectTrigger className="mt-1">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="twilio">Twilio WhatsApp Business</SelectItem>
+                <SelectItem value="360dialog">360Dialog</SelectItem>
+                <SelectItem value="whatsapp_cloud">WhatsApp Cloud API (Meta)</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+
+          {config.provider === "twilio" && (
+            <>
+              <div>
+                <Label>Account SID (Twilio)</Label>
+                <Input
+                  value={config.business_account_id || ""}
+                  onChange={(e) => setConfig(prev => ({ ...prev, business_account_id: e.target.value }))}
+                  placeholder="ACxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+                  className="mt-1 font-mono text-sm"
+                />
+              </div>
+              <div>
+                <Label>Auth Token (Twilio)</Label>
+                <div className="relative mt-1">
+                  <Input
+                    type={showApiKey ? "text" : "password"}
+                    value={config.api_key || ""}
+                    onChange={(e) => setConfig(prev => ({ ...prev, api_key: e.target.value }))}
+                    placeholder="seu_auth_token"
+                    className="font-mono text-sm pr-10"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowApiKey(!showApiKey)}
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400"
+                  >
+                    {showApiKey ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                  </button>
+                </div>
+              </div>
+              <div>
+                <Label>Número do WhatsApp (From)</Label>
+                <Input
+                  value={config.from_number || ""}
+                  onChange={(e) => setConfig(prev => ({ ...prev, from_number: e.target.value }))}
+                  placeholder="+5511999999999"
+                  className="mt-1"
+                />
+              </div>
+            </>
+          )}
+
+          {config.provider === "360dialog" && (
+            <>
+              <div>
+                <Label>API Key (360Dialog)</Label>
+                <div className="relative mt-1">
+                  <Input
+                    type={showApiKey ? "text" : "password"}
+                    value={config.api_key || ""}
+                    onChange={(e) => setConfig(prev => ({ ...prev, api_key: e.target.value }))}
+                    placeholder="sua_api_key"
+                    className="font-mono text-sm pr-10"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowApiKey(!showApiKey)}
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400"
+                  >
+                    {showApiKey ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                  </button>
+                </div>
+              </div>
+              <div>
+                <Label>Número do WhatsApp</Label>
+                <Input
+                  value={config.from_number || ""}
+                  onChange={(e) => setConfig(prev => ({ ...prev, from_number: e.target.value }))}
+                  placeholder="+5511999999999"
+                  className="mt-1"
+                />
+              </div>
+            </>
+          )}
+
+          {config.provider === "whatsapp_cloud" && (
+            <>
+              <div>
+                <Label>Access Token (Meta/Facebook)</Label>
+                <div className="relative mt-1">
+                  <Input
+                    type={showApiKey ? "text" : "password"}
+                    value={config.api_key || ""}
+                    onChange={(e) => setConfig(prev => ({ ...prev, api_key: e.target.value }))}
+                    placeholder="EAAxxxxxxxxx..."
+                    className="font-mono text-sm pr-10"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowApiKey(!showApiKey)}
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400"
+                  >
+                    {showApiKey ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                  </button>
+                </div>
+              </div>
+              <div>
+                <Label>Phone Number ID</Label>
+                <Input
+                  value={config.phone_number_id || ""}
+                  onChange={(e) => setConfig(prev => ({ ...prev, phone_number_id: e.target.value }))}
+                  placeholder="102xxxxxxxxxx"
+                  className="mt-1 font-mono text-sm"
+                />
+              </div>
+              <div>
+                <Label>Business Account ID</Label>
+                <Input
+                  value={config.business_account_id || ""}
+                  onChange={(e) => setConfig(prev => ({ ...prev, business_account_id: e.target.value }))}
+                  placeholder="106xxxxxxxxxx"
+                  className="mt-1 font-mono text-sm"
+                />
+              </div>
+            </>
+          )}
+
+          <div className="flex gap-3 pt-4 border-t">
+            <Button
+              onClick={handleSave}
+              disabled={saveMutation.isPending}
+              className="bg-[#C9A227] hover:bg-[#E8D48A] text-[#0A0A0B]"
+            >
+              {saveMutation.isPending ? <Loader2 className="w-4 h-4 animate-spin mr-2" /> : <Save className="w-4 h-4 mr-2" />}
+              Salvar Configuração
+            </Button>
+            <Button
+              onClick={handleTest}
+              disabled={testing || !config.api_key}
+              variant="outline"
+            >
+              {testing ? <Loader2 className="w-4 h-4 animate-spin mr-2" /> : <MessageSquare className="w-4 h-4 mr-2" />}
+              Testar Envio
+            </Button>
+          </div>
+        </div>
+      </Card>
+    </div>
+  );
+}
 
 export default function AdminNotifications() {
   const queryClient = useQueryClient();
@@ -168,15 +420,17 @@ export default function AdminNotifications() {
             <div>
               <h3 className="font-semibold text-blue-900 mb-2">📧 Sistema de Notificações Ativo</h3>
               <p className="text-blue-800 text-sm mb-3">
-                <strong>Email:</strong> Funcionando normalmente - emails são enviados automaticamente quando ativados. <br/>
-                <strong>SMS/WhatsApp/Push:</strong> Serão liberados em breve com integração direta.
+                <strong>Email:</strong> Funcionando ✅ <br/>
+                <strong>WhatsApp:</strong> Configure na aba "Configuração WhatsApp" para ativar 💬<br/>
+                <strong>SMS/Push:</strong> Em breve
               </p>
               <div className="bg-white rounded-lg p-3 text-sm text-gray-700">
-                <p className="font-semibold mb-1">✅ Configuração Rápida (3 passos):</p>
+                <p className="font-semibold mb-1">✅ Configuração Rápida:</p>
                 <ol className="list-decimal list-inside space-y-1">
-                  <li>Ative o canal <strong>E-mail</strong> na aba "Canais"</li>
-                  <li>Configure quais alertas enviar nas abas "Cliente" e "Barbeiro"</li>
-                  <li>Clique em <strong>Salvar</strong> - pronto! Seus clientes receberão notificações automaticamente</li>
+                  <li>Ative os canais desejados na aba "Canais"</li>
+                  <li>Configure WhatsApp na aba "Configuração WhatsApp" (se desejar)</li>
+                  <li>Escolha quais alertas enviar nas abas "Cliente" e "Barbeiro"</li>
+                  <li>Clique em <strong>Salvar</strong></li>
                 </ol>
               </div>
             </div>
@@ -186,6 +440,7 @@ export default function AdminNotifications() {
         <Tabs defaultValue="channels">
           <TabsList className="mb-6">
             <TabsTrigger value="channels">Canais</TabsTrigger>
+            <TabsTrigger value="whatsapp">Configuração WhatsApp</TabsTrigger>
             <TabsTrigger value="client">Cliente</TabsTrigger>
             <TabsTrigger value="barber">Barbeiro</TabsTrigger>
             <TabsTrigger value="logs">Histórico ({logs.length})</TabsTrigger>
@@ -251,13 +506,12 @@ export default function AdminNotifications() {
                       <Switch
                         checked={settings.whatsapp_enabled}
                         onCheckedChange={(checked) => setSettings(prev => ({ ...prev, whatsapp_enabled: checked }))}
-                        disabled
                       />
                     </div>
                     <p className="text-sm text-gray-500">
                       Notificações via WhatsApp Business
                     </p>
-                    <Badge className="mt-2" variant="secondary">Em breve</Badge>
+                    <Badge className="mt-2 bg-green-100 text-green-700 border-0">Configure na aba →</Badge>
                   </div>
                 </div>
               </Card>
@@ -285,6 +539,11 @@ export default function AdminNotifications() {
                 </div>
               </Card>
             </div>
+          </TabsContent>
+
+          {/* WhatsApp Configuration */}
+          <TabsContent value="whatsapp">
+            <WhatsAppConfiguration barbershopId={barbershop.id} />
           </TabsContent>
 
           {/* Client Notifications */}
