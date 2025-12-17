@@ -411,6 +411,12 @@ export default function Home() {
               <span className="text-white font-bold text-xl">BarberPro</span>
             </div>
             <div className="flex items-center gap-6">
+              <Link to={createPageUrl("InstalacaoExterna")} className="text-gray-400 hover:text-[#C9A227] text-sm transition-colors">
+                📖 Instalar em VPS
+              </Link>
+              <Link to={createPageUrl("MigracaoSupabase")} className="text-gray-400 hover:text-[#C9A227] text-sm transition-colors">
+                🔄 Migrar para Supabase
+              </Link>
               <Link to={createPageUrl("InitializeDemo")} className="text-gray-400 hover:text-[#C9A227] text-sm transition-colors">
                 🚀 Inicializar Demo
               </Link>
