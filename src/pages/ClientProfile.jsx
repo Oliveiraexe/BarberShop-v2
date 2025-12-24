@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from "react";
-import { base44 } from "@/api/base44Client";
+import { supabase } from "@/api/supabaseClient";
+import { InvokeLLM } from "@/api/integrations";
 import { useQuery } from "@tanstack/react-query";
 import { 
   User, 
@@ -36,42 +37,52 @@ export default function ClientProfile() {
 
   const loadData = async () => {
     try {
-      const currentUser = await base44.auth.me();
+      const { data: { user: currentUser }, error } = await supabase.auth.getUser();
+      if (error || !currentUser) {
+        window.location.href = '/login';
+        return;
+      }
       setUser(currentUser);
 
       if (barbershopId) {
-        const shops = await base44.entities.Barbershop.filter({ id: barbershopId });
-        if (shops.length > 0) {
-          setBarbershop(shops[0]);
+        const { data: shops, error: shopError } = await supabase.from('barbershops').select('*').eq('id', barbershopId).limit(1).single();
+        if (!shopError && shops) {
+          setBarbershop(shops);
         }
       }
     } catch (error) {
-      base44.auth.redirectToLogin();
+      console.error('Erro ao carregar dados:', error);
+      window.location.href = '/login';
     }
   };
 
   const { data: client } = useQuery({
     queryKey: ["client", clientId],
     queryFn: async () => {
-      const users = await base44.entities.User.filter({ id: clientId });
-      return users[0];
+      const { data, error } = await supabase.from('users').select('*').eq('id', clientId).limit(1).single();
+      if (error) throw error;
+      return data;
     },
     enabled: !!clientId,
   });
 
   const { data: appointments = [] } = useQuery({
     queryKey: ["clientAppointments", clientId, barbershopId],
-    queryFn: () => base44.entities.Appointment.filter({
-      client_id: clientId,
-      barbershop_id: barbershopId,
-      status: ["completed", "confirmed", "pending"]
-    }),
+    queryFn: async () => {
+      const { data, error } = await supabase.from('appointments').select('*').eq('client_id', clientId).eq('barbershop_id', barbershopId).in('status', ['completed', 'confirmed', 'pending']).order('date', { ascending: false });
+      if (error) throw error;
+      return data || [];
+    },
     enabled: !!clientId && !!barbershopId,
   });
 
   const { data: services = [] } = useQuery({
     queryKey: ["services", barbershopId],
-    queryFn: () => base44.entities.Service.filter({ barbershop_id: barbershopId }),
+    queryFn: async () => {
+      const { data, error } = await supabase.from('services').select('*').eq('barbershop_id', barbershopId).order('name');
+      if (error) throw error;
+      return data || [];
+    },
     enabled: !!barbershopId,
   });
 
@@ -89,7 +100,7 @@ export default function ClientProfile() {
       const totalSpent = completedAppts.reduce((sum, a) => sum + (a.service_price || 0), 0);
       const avgDaysBetween = completedAppts.length > 1 ? 30 : 0; // Simplified
 
-      const response = await base44.integrations.Core.InvokeLLM({
+      const response = await InvokeLLM({
         prompt: `Analise o perfil do cliente e gere insights acionáveis:
 
 DADOS DO CLIENTE:

@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { base44 } from "@/api/base44Client";
+import { supabase } from "@/api/supabaseClient";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -20,13 +20,14 @@ export default function VoucherInput({ barbershopId, serviceId, servicePrice, on
 
     setValidating(true);
     try {
-      const vouchers = await base44.entities.Voucher.filter({
-        barbershop_id: barbershopId,
-        code: code.toUpperCase(),
-        is_active: true
-      });
+      const { data: vouchers, error } = await supabase
+        .from('vouchers')
+        .select('*')
+        .eq('barbershop_id', barbershopId)
+        .eq('code', code.toUpperCase())
+        .limit(1);
 
-      if (vouchers.length === 0) {
+      if (error || !vouchers || vouchers.length === 0) {
         toast.error("Voucher inválido ou expirado");
         setValidating(false);
         return;

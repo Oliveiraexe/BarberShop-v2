@@ -4,21 +4,73 @@ import { ChevronRight, MoreHorizontal } from "lucide-react"
 
 import { cn } from "@/lib/utils"
 
-const Breadcrumb = React.forwardRef(
-  ({ ...props }, ref) => <nav ref={ref} aria-label="breadcrumb" {...props} />
-)
+/**
+ * @type {import('react').ForwardRefExoticComponent<import('react').HTMLAttributes<HTMLElement> & import('react').RefAttributes<HTMLElement>>}
+ */
+const Breadcrumb = React.forwardRef(function Breadcrumb({ ...props }, ref) {
+  return <nav ref={ref} aria-label="breadcrumb" {...props} />
+})
 Breadcrumb.displayName = "Breadcrumb"
 
-const BreadcrumbList = React.forwardRef(({ className, ...props }, ref) => (
-  <ol
-    ref={ref}
-    className={cn(
-      "flex flex-wrap items-center gap-1.5 break-words text-sm text-muted-foreground sm:gap-2.5",
-      className
-    )}
-    {...props} />
-))
+/**
+ * @type {import('react').ForwardRefExoticComponent<import('react').HTMLAttributes<HTMLOListElement> & import('react').RefAttributes<HTMLOListElement>>}
+ */
+const BreadcrumbList = React.forwardRef(function BreadcrumbList({ className, ...props }, ref) {
+  return (
+    <ol
+      ref={ref}
+      className={cn(
+        "flex flex-wrap items-center gap-1.5 break-words text-sm text-muted-foreground sm:gap-2.5",
+        className
+      )}
+      {...props} />
+  )
+})
 BreadcrumbList.displayName = "BreadcrumbList"
+
+/**
+ * @type {import('react').ForwardRefExoticComponent<import('react').HTMLAttributes<HTMLLIElement> & import('react').RefAttributes<HTMLLIElement>>}
+ */
+const BreadcrumbItem = React.forwardRef(function BreadcrumbItem({ className, ...props }, ref) {
+  return (
+    <li
+      ref={ref}
+      className={cn("inline-flex items-center gap-1.5", className)}
+      {...props} />
+  )
+})
+BreadcrumbItem.displayName = "BreadcrumbItem"
+
+/**
+ * @type {import('react').ForwardRefExoticComponent<import('react').AnchorHTMLAttributes<HTMLAnchorElement> & import('react').RefAttributes<HTMLAnchorElement>>}
+ */
+const BreadcrumbLink = React.forwardRef(function BreadcrumbLink({ asChild, className, ...props }, ref) {
+  const Comp = asChild ? Slot : "a"
+
+  return (
+    (<Comp
+      ref={ref}
+      className={cn("transition-colors hover:text-foreground", className)}
+      {...props} />)
+  );
+})
+BreadcrumbLink.displayName = "BreadcrumbLink"
+
+/**
+ * @type {import('react').ForwardRefExoticComponent<import('react').HTMLAttributes<HTMLSpanElement> & import('react').RefAttributes<HTMLSpanElement>>}
+ */
+const BreadcrumbPage = React.forwardRef(function BreadcrumbPage({ className, ...props }, ref) {
+  return (
+    <span
+      ref={ref}
+      role="link"
+      aria-disabled="true"
+      aria-current="page"
+      className={cn("font-normal text-foreground", className)}
+      {...props} />
+  )
+})
+BreadcrumbPage.displayName = "BreadcrumbPage"
 
 const BreadcrumbItem = React.forwardRef(({ className, ...props }, ref) => (
   <li

@@ -1,14 +1,13 @@
-import { base44 } from "@/api/base44Client";
+import { supabase } from "@/api/supabaseClient";
+import { SendEmail, InvokeLLM } from "@/api/integrations";
 
 export class SmartNotifications {
   // Lembrete inteligente para clientes
   static async scheduleSmartReminder(client, barbershop) {
     try {
-      const appointments = await base44.entities.Appointment.filter({
-        client_id: client.id,
-        barbershop_id: barbershop.id,
-        status: "completed"
-      });
+      const { data: appointments, error: aptError } = await supabase.from('appointments').select('*').eq('client_id', client.id).eq('barbershop_id', barbershop.id).eq('status', 'completed').order('date', { ascending: false });
+      if (aptError) throw aptError;
+      if (!appointments || appointments.length === 0) return;
 
       if (appointments.length === 0) return;
 
@@ -23,7 +22,7 @@ export class SmartNotifications {
       if (daysSinceLast >= avgDaysBetween - 2) {
         const message = await this.generatePersonalizedReminder(client, appointments, barbershop);
         
-        await base44.integrations.Core.SendEmail({
+        await SendEmail({
           to: client.email,
           subject: `${barbershop.name} - Que tal agendar seu próximo corte?`,
           body: message
@@ -37,14 +36,14 @@ export class SmartNotifications {
   // Alertas para barbeiros sobre agenda
   static async notifyBarberScheduleChanges(barberId, barbershopId) {
     try {
-      const barber = await base44.entities.Barber.filter({ id: barberId });
-      if (!barber[0]?.email) return;
+      const { data: barbers, error: barberError } = await supabase.from('barbers').select('*').eq('id', barberId).limit(1);
+      if (barberError) throw barberError;
+      const barber = barbers?.[0];
+      if (!barber?.email) return;
 
-      const todayAppointments = await base44.entities.Appointment.filter({
-        barber_id: barberId,
-        date: new Date().toISOString().split('T')[0],
-        status: ["pending", "confirmed"]
-      });
+      const today = new Date().toISOString().split('T')[0];
+      const { data: todayAppointments, error: todayAptError } = await supabase.from('appointments').select('*').eq('barber_id', barberId).eq('date', today).in('status', ['pending', 'confirmed']);
+      if (todayAptError) throw todayAptError;
 
       if (todayAppointments.length > 0) {
         const message = `
@@ -59,8 +58,8 @@ ${todayAppointments.map(apt =>
 Boa jornada de trabalho!
         `;
 
-        await base44.integrations.Core.SendEmail({
-          to: barber[0].email,
+        await SendEmail({
+          to: barber.email,
           subject: "Sua agenda de hoje",
           body: message
         });
@@ -79,18 +78,14 @@ Boa jornada de trabalho!
         return date.toISOString().split('T')[0];
       });
 
-      const barbers = await base44.entities.Barber.filter({
-        barbershop_id: barbershopId,
-        is_active: true
-      });
+      const { data: barbers, error: barbersError } = await supabase.from('barbers').select('*').eq('barbershop_id', barbershopId).eq('is_active', true);
+      if (barbersError) throw barbersError;
 
       const alerts = [];
 
       for (const barber of barbers) {
-        const appointments = await base44.entities.Appointment.filter({
-          barber_id: barber.id,
-          status: ["pending", "confirmed"]
-        });
+        const { data: appointments, error: aptError } = await supabase.from('appointments').select('*').eq('barber_id', barber.id).in('status', ['pending', 'confirmed']);
+        if (aptError) throw aptError;
 
         const appointmentsByDay = {};
         appointments.forEach(apt => {
@@ -111,22 +106,11 @@ Boa jornada de trabalho!
       }
 
       if (alerts.length > 5) {
-        const response = await base44.integrations.Core.InvokeLLM({
-          prompt: `Crie um alerta para o administrador sobre baixa utilização:
-
-ALERTAS:
-${JSON.stringify(alerts.slice(0, 10), null, 2)}
-
-Crie um email profissional com:
-- Resumo da situação
-- Dias/barbeiros mais afetados
-- 3 sugestões de ação imediata
-- Tom construtivo e orientado a solução
-
-Máximo 200 palavras.`,
+        const response = await InvokeLLM({
+          prompt: `Crie um alerta para o administrador sobre baixa utilização:\n\nALERTAS:\n${JSON.stringify(alerts.slice(0, 10), null, 2)}\n\nCrie um email profissional com:\n- Resumo da situação\n- Dias/barbeiros mais afetados\n- 3 sugestões de ação imediata\n- Tom construtivo e orientado a solução\n\nMáximo 200 palavras.`,
         });
 
-        await base44.integrations.Core.SendEmail({
+        await SendEmail({
           to: ownerEmail,
           subject: "⚠️ Alerta: Baixa ocupação detectada",
           body: response
@@ -140,10 +124,8 @@ Máximo 200 palavras.`,
   // Alertas de estoque baixo
   static async notifyLowStock(barbershopId, ownerEmail) {
     try {
-      const products = await base44.entities.Product.filter({
-        barbershop_id: barbershopId,
-        is_active: true
-      });
+      const { data: products, error: productsError } = await supabase.from('products').select('*').eq('barbershop_id', barbershopId).eq('is_active', true);
+      if (productsError) throw productsError;
 
       const lowStockProducts = products.filter(p => p.stock_quantity <= p.min_stock);
 
@@ -160,7 +142,7 @@ ${lowStockProducts.map(p =>
 Recomendamos fazer pedido de reposição em breve.
         `;
 
-        await base44.integrations.Core.SendEmail({
+        await SendEmail({
           to: ownerEmail,
           subject: "⚠️ Alerta: Produtos com estoque baixo",
           body: message
@@ -197,23 +179,8 @@ Recomendamos fazer pedido de reposição em breve.
 
       const topService = Object.entries(favoriteServices).sort((a, b) => b[1] - a[1])[0];
 
-      const response = await base44.integrations.Core.InvokeLLM({
-        prompt: `Crie um lembrete de agendamento personalizado e amigável:
-
-CLIENTE: ${client.full_name || "Cliente"}
-BARBEARIA: ${barbershop.name}
-SERVIÇO FAVORITO: ${topService?.[0] || "Corte"}
-TOTAL DE VISITAS: ${appointments.length}
-
-Crie uma mensagem de email:
-- Tom amigável e pessoal
-- Mencione que sentiu a falta dele
-- Destaque seu serviço favorito
-- Inclua incentivo (mencione qualidade/profissionais)
-- Call-to-action claro para agendar
-- Máximo 150 palavras
-
-Sem formatação markdown.`,
+      const response = await InvokeLLM({
+        prompt: `Crie um lembrete de agendamento personalizado e amigável:\n\nCLIENTE: ${client.full_name || "Cliente"}\nBARBEARIA: ${barbershop.name}\nSERVIÇO FAVORITO: ${topService?.[0] || "Corte"}\nTOTAL DE VISITAS: ${appointments.length}\n\nCrie uma mensagem de email:\n- Tom amigável e pessoal\n- Mencione que sentiu a falta dele\n- Destaque seu serviço favorito\n- Inclua incentivo (mencione qualidade/profissionais)\n- Call-to-action claro para agendar\n- Máximo 150 palavras\n\nSem formatação markdown.`,
       });
 
       return response;

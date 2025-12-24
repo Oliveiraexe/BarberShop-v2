@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from "react";
-import { base44 } from "@/api/base44Client";
+import { supabase } from "@/api/supabaseClient";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import {
   Plus,
@@ -52,13 +52,10 @@ import { Link } from "react-router-dom";
 import { createPageUrl } from "@/utils";
 
 const emptyBlock = {
-  title: "",
+  reason: "",
   barber_id: "",
-  start_date: null,
-  end_date: null,
-  all_day: true,
-  start_time: "09:00",
-  end_time: "18:00"
+  start_time: null,
+  end_time: null,
 };
 
 export default function AdminBlockedTimes() {
@@ -76,66 +73,151 @@ export default function AdminBlockedTimes() {
 
   const loadUser = async () => {
     try {
-      const currentUser = await base44.auth.me();
-      setUser(currentUser);
+      // Busca usuário autenticado
+      const { data: { user: currentUser }, error: userError } = await supabase.auth.getUser();
       
-      const barbershops = await base44.entities.Barbershop.filter({ owner_id: currentUser.id });
-      if (barbershops.length > 0) {
-        setBarbershop(barbershops[0]);
+      if (userError || !currentUser) {
+        window.location.href = '/login';
+        return;
+      }
+
+      // Busca dados do usuário
+      const { data: userData, error: userDataError } = await supabase
+        .from('users')
+        .select('*')
+        .eq('id', currentUser.id)
+        .single();
+
+      if (userDataError) throw userDataError;
+      setUser(userData);
+
+      // Busca barbearias do usuário
+      const { data: shops, error: shopsError } = await supabase
+        .from('barbershops')
+        .select('*')
+        .eq('owner_id', currentUser.id)
+        .eq('is_active', true);
+
+      if (shopsError) throw shopsError;
+
+      if (shops && shops.length > 0) {
+        setBarbershop(shops[0]);
       }
     } catch (error) {
-      base44.auth.redirectToLogin();
+      console.error('Erro ao carregar usuário:', error);
+      toast.error('Erro ao carregar dados');
+      window.location.href = '/login';
     }
   };
 
+  // Query para buscar horários bloqueados
   const { data: blockedTimes = [], isLoading } = useQuery({
     queryKey: ["blockedTimes", barbershop?.id],
-    queryFn: () => base44.entities.BlockedTime.filter({ barbershop_id: barbershop.id }, "-start_date"),
+    queryFn: async () => {
+      // Busca blocked_times com informações do barbeiro
+      const { data, error } = await supabase
+        .from('blocked_times')
+        .select(`
+          *,
+          barber:barbers(
+            id,
+            name
+          )
+        `)
+        .eq('barbershop_id', barbershop.id)
+        .order('start_time', { ascending: false });
+
+      if (error) throw error;
+
+      // Supabase returns nested selects as arrays; normalize barber to an object for easier use in UI
+      const normalized = (data || []).map(item => ({
+        ...item,
+        barber: Array.isArray(item.barber) && item.barber.length ? item.barber[0] : null
+      }));
+
+      return normalized;
+    },
     enabled: !!barbershop?.id,
   });
 
+  // Query para buscar barbeiros
   const { data: barbers = [] } = useQuery({
     queryKey: ["barbers", barbershop?.id],
-    queryFn: () => base44.entities.Barber.filter({ barbershop_id: barbershop.id }),
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from('barbers')
+        .select('*')
+        .eq('barbershop_id', barbershop.id)
+        .eq('is_active', true)
+        .order('name');
+
+      if (error) throw error;
+      return data || [];
+    },
     enabled: !!barbershop?.id,
   });
 
+  // Mutation para criar bloqueio
   const createMutation = useMutation({
-    mutationFn: (data) => base44.entities.BlockedTime.create({ 
-      ...data, 
-      barbershop_id: barbershop.id,
-      start_date: format(data.start_date, "yyyy-MM-dd"),
-      end_date: data.end_date ? format(data.end_date, "yyyy-MM-dd") : format(data.start_date, "yyyy-MM-dd")
-    }),
+    mutationFn: async (data) => {
+      // Converte datas para TIMESTAMPTZ
+      const startDateTime = data.start_time ? new Date(data.start_time).toISOString() : null;
+      const endDateTime = data.end_time ? new Date(data.end_time).toISOString() : null;
+
+      const { data: result, error } = await supabase
+        .from('blocked_times')
+        .insert({
+          barber_id: data.barber_id || null,
+          reason: data.reason,
+          start_time: startDateTime,
+          end_time: endDateTime,
+        })
+        .select()
+        .single();
+
+      if (error) throw error;
+      return result;
+    },
     onSuccess: () => {
-      queryClient.invalidateQueries(["blockedTimes"]);
+      queryClient.invalidateQueries({ queryKey: ["blockedTimes"] });
       toast.success("Bloqueio adicionado!");
       closeDialog();
     },
-    onError: () => toast.error("Erro ao adicionar bloqueio"),
+    onError: (error) => {
+      console.error('Erro ao criar bloqueio:', error);
+      toast.error("Erro ao adicionar bloqueio");
+    },
   });
 
+  // Mutation para deletar bloqueio
   const deleteMutation = useMutation({
-    mutationFn: (id) => base44.entities.BlockedTime.delete(id),
+    mutationFn: async (id) => {
+      const { error } = await supabase
+        .from('blocked_times')
+        .delete()
+        .eq('id', id);
+
+      if (error) throw error;
+    },
     onSuccess: () => {
-      queryClient.invalidateQueries(["blockedTimes"]);
+      queryClient.invalidateQueries({ queryKey: ["blockedTimes"] });
       toast.success("Bloqueio removido!");
       setDeletingBlock(null);
     },
-    onError: () => toast.error("Erro ao remover bloqueio"),
+    onError: (error) => {
+      console.error('Erro ao deletar bloqueio:', error);
+      toast.error("Erro ao remover bloqueio");
+    },
   });
 
   const openDialog = (block = null) => {
     if (block) {
       setEditingBlock(block);
       setFormData({
-        title: block.title || "",
+        reason: block.reason || "",
         barber_id: block.barber_id || "",
-        start_date: block.start_date ? parseISO(block.start_date) : null,
-        end_date: block.end_date ? parseISO(block.end_date) : null,
-        all_day: block.all_day !== false,
-        start_time: block.start_time || "09:00",
-        end_time: block.end_time || "18:00"
+        start_time: block.start_time ? parseISO(block.start_time) : null,
+        end_time: block.end_time ? parseISO(block.end_time) : null,
       });
     } else {
       setEditingBlock(null);
@@ -152,8 +234,18 @@ export default function AdminBlockedTimes() {
 
   const handleSubmit = (e) => {
     e.preventDefault();
-    if (!formData.title || !formData.start_date) {
-      toast.error("Título e data são obrigatórios");
+    if (!formData.reason || !formData.start_time) {
+      toast.error("Motivo e data/hora inicial são obrigatórios");
+      return;
+    }
+
+    if (!formData.end_time) {
+      toast.error("Data/hora final é obrigatória");
+      return;
+    }
+
+    if (new Date(formData.start_time) >= new Date(formData.end_time)) {
+      toast.error("Data/hora final deve ser posterior à inicial");
       return;
     }
 
@@ -164,6 +256,19 @@ export default function AdminBlockedTimes() {
     if (!id) return "Toda a barbearia";
     const barber = barbers.find(b => b.id === id);
     return barber?.name || "Barbeiro";
+  };
+
+  const formatDateTimeRange = (start, end) => {
+    const startDate = parseISO(start);
+    const endDate = parseISO(end);
+    
+    const isSameDay = format(startDate, 'yyyy-MM-dd') === format(endDate, 'yyyy-MM-dd');
+    
+    if (isSameDay) {
+      return `${format(startDate, "dd/MM/yyyy 'às' HH:mm", { locale: ptBR })} - ${format(endDate, "HH:mm", { locale: ptBR })}`;
+    } else {
+      return `${format(startDate, "dd/MM/yyyy HH:mm", { locale: ptBR })} - ${format(endDate, "dd/MM/yyyy HH:mm", { locale: ptBR })}`;
+    }
   };
 
   if (!user) {
@@ -226,34 +331,20 @@ export default function AdminBlockedTimes() {
                       <Calendar className="w-6 h-6 text-red-600" />
                     </div>
                     <div>
-                      <h3 className="font-semibold">{block.title}</h3>
+                      <h3 className="font-semibold">{block.reason}</h3>
                       <div className="flex items-center gap-3 text-sm text-gray-500 mt-1">
                         <div className="flex items-center gap-1">
-                          <Calendar className="w-4 h-4" />
-                          <span>
-                            {format(parseISO(block.start_date), "dd/MM/yyyy", { locale: ptBR })}
-                            {block.end_date && block.end_date !== block.start_date && (
-                              <> - {format(parseISO(block.end_date), "dd/MM/yyyy", { locale: ptBR })}</>
-                            )}
-                          </span>
+                          <Clock className="w-4 h-4" />
+                          <span>{formatDateTimeRange(block.start_time, block.end_time)}</span>
                         </div>
-                        {!block.all_day && (
-                          <div className="flex items-center gap-1">
-                            <Clock className="w-4 h-4" />
-                            <span>{block.start_time} - {block.end_time}</span>
-                          </div>
-                        )}
                         <div className="flex items-center gap-1">
                           <User className="w-4 h-4" />
-                          <span>{getBarberName(block.barber_id)}</span>
+                          <span>{block.barber?.name ?? getBarberName(block.barber_id)}</span>
                         </div>
                       </div>
                     </div>
                   </div>
                   <div className="flex items-center gap-2">
-                    <Badge variant={block.all_day ? "default" : "secondary"}>
-                      {block.all_day ? "Dia Inteiro" : "Parcial"}
-                    </Badge>
                     <Button
                       variant="ghost"
                       size="icon"
@@ -294,11 +385,11 @@ export default function AdminBlockedTimes() {
           <form onSubmit={handleSubmit} className="space-y-6">
             <div className="space-y-4">
               <div>
-                <Label htmlFor="title">Título *</Label>
+                <Label htmlFor="reason">Motivo *</Label>
                 <Input
-                  id="title"
-                  value={formData.title}
-                  onChange={(e) => setFormData(prev => ({ ...prev, title: e.target.value }))}
+                  id="reason"
+                  value={formData.reason}
+                  onChange={(e) => setFormData(prev => ({ ...prev, reason: e.target.value }))}
                   placeholder="Ex: Férias, Folga, Reunião"
                   className="mt-1"
                 />
@@ -311,10 +402,9 @@ export default function AdminBlockedTimes() {
                   onValueChange={(value) => setFormData(prev => ({ ...prev, barber_id: value }))}
                 >
                   <SelectTrigger className="mt-1">
-                    <SelectValue placeholder="Toda a barbearia" />
+                    <SelectValue placeholder="Selecione um barbeiro" />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value={null}>Toda a barbearia</SelectItem>
                     {barbers.map((barber) => (
                       <SelectItem key={barber.id} value={barber.id}>
                         {barber.name}
@@ -322,86 +412,38 @@ export default function AdminBlockedTimes() {
                     ))}
                   </SelectContent>
                 </Select>
+                <p className="text-xs text-gray-500 mt-1">
+                  Deixe em branco para bloquear toda a barbearia
+                </p>
               </div>
 
-              <div className="grid grid-cols-2 gap-4">
-                <div>
-                  <Label>Data Início *</Label>
-                  <Popover>
-                    <PopoverTrigger asChild>
-                      <Button variant="outline" className="w-full mt-1 justify-start">
-                        <Calendar className="w-4 h-4 mr-2" />
-                        {formData.start_date 
-                          ? format(formData.start_date, "dd/MM/yyyy")
-                          : "Selecionar"}
-                      </Button>
-                    </PopoverTrigger>
-                    <PopoverContent className="w-auto p-0">
-                      <CalendarComponent
-                        mode="single"
-                        selected={formData.start_date}
-                        onSelect={(date) => setFormData(prev => ({ ...prev, start_date: date }))}
-                        locale={ptBR}
-                      />
-                    </PopoverContent>
-                  </Popover>
-                </div>
-                <div>
-                  <Label>Data Fim</Label>
-                  <Popover>
-                    <PopoverTrigger asChild>
-                      <Button variant="outline" className="w-full mt-1 justify-start">
-                        <Calendar className="w-4 h-4 mr-2" />
-                        {formData.end_date 
-                          ? format(formData.end_date, "dd/MM/yyyy")
-                          : "Mesmo dia"}
-                      </Button>
-                    </PopoverTrigger>
-                    <PopoverContent className="w-auto p-0">
-                      <CalendarComponent
-                        mode="single"
-                        selected={formData.end_date}
-                        onSelect={(date) => setFormData(prev => ({ ...prev, end_date: date }))}
-                        locale={ptBR}
-                      />
-                    </PopoverContent>
-                  </Popover>
-                </div>
-              </div>
-
-              <div className="flex items-center justify-between">
-                <Label htmlFor="all_day">Dia inteiro</Label>
-                <Switch
-                  id="all_day"
-                  checked={formData.all_day}
-                  onCheckedChange={(checked) => setFormData(prev => ({ ...prev, all_day: checked }))}
+              <div>
+                <Label htmlFor="start_time">Data e Hora Início *</Label>
+                <Input
+                  id="start_time"
+                  type="datetime-local"
+                  value={formData.start_time ? format(formData.start_time, "yyyy-MM-dd'T'HH:mm") : ''}
+                  onChange={(e) => setFormData(prev => ({ 
+                    ...prev, 
+                    start_time: e.target.value ? new Date(e.target.value) : null 
+                  }))}
+                  className="mt-1"
                 />
               </div>
 
-              {!formData.all_day && (
-                <div className="grid grid-cols-2 gap-4">
-                  <div>
-                    <Label htmlFor="start_time">Hora Início</Label>
-                    <Input
-                      id="start_time"
-                      type="time"
-                      value={formData.start_time}
-                      onChange={(e) => setFormData(prev => ({ ...prev, start_time: e.target.value }))}
-                      className="mt-1"
-                    />
-                  </div>
-                  <div>
-                    <Label htmlFor="end_time">Hora Fim</Label>
-                    <Input
-                      id="end_time"
-                      type="time"
-                      value={formData.end_time}
-                      onChange={(e) => setFormData(prev => ({ ...prev, end_time: e.target.value }))}
-                      className="mt-1"
-                    />
-                  </div>
-                </div>
-              )}
+              <div>
+                <Label htmlFor="end_time">Data e Hora Fim *</Label>
+                <Input
+                  id="end_time"
+                  type="datetime-local"
+                  value={formData.end_time ? format(formData.end_time, "yyyy-MM-dd'T'HH:mm") : ''}
+                  onChange={(e) => setFormData(prev => ({ 
+                    ...prev, 
+                    end_time: e.target.value ? new Date(e.target.value) : null 
+                  }))}
+                  className="mt-1"
+                />
+              </div>
             </div>
 
             <div className="flex gap-3 pt-4">
@@ -427,7 +469,7 @@ export default function AdminBlockedTimes() {
           <AlertDialogHeader>
             <AlertDialogTitle>Remover Bloqueio</AlertDialogTitle>
             <AlertDialogDescription>
-              Tem certeza que deseja remover "{deletingBlock?.title}"? Esta ação não pode ser desfeita.
+              Tem certeza que deseja remover "{deletingBlock?.reason}"? Esta ação não pode ser desfeita.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

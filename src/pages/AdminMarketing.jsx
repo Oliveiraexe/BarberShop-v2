@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from "react";
-import { base44 } from "@/api/base44Client";
+import { supabase } from "@/api/supabaseClient";
+import { InvokeLLM } from "@/api/integrations";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { 
   Sparkles, 
@@ -37,30 +38,51 @@ export default function AdminMarketing() {
 
   const loadData = async () => {
     try {
-      const currentUser = await base44.auth.me();
+      const { data: { user: currentUser }, error } = await supabase.auth.getUser();
+      if (error || !currentUser) {
+        window.location.href = `/login?next=${window.location.pathname}`;
+        return;
+      }
       setUser(currentUser);
 
-      const shops = await base44.entities.Barbershop.filter({ owner_id: currentUser.id });
-      if (shops.length > 0) {
+      const { data: shops, error: shopsError } = await supabase.from('barbershops').select('*').eq('owner_id', currentUser.id);
+      if (shopsError) throw shopsError;
+      if (shops && shops.length > 0) {
         setBarbershop(shops[0]);
       }
     } catch (error) {
-      base44.auth.redirectToLogin();
+      window.location.href = `/login?next=${window.location.pathname}`;
     }
   };
 
   const { data: appointments = [] } = useQuery({
     queryKey: ["appointments", barbershop?.id],
-    queryFn: () => base44.entities.Appointment.filter({ 
-      barbershop_id: barbershop.id,
-      status: "completed"
-    }),
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from('appointments')
+        .select('*')
+        .eq('barbershop_id', barbershop.id)
+        .eq('status', 'completed');
+
+n      if (error) throw error;
+      return data || [];
+    },
     enabled: !!barbershop,
   });
 
   const { data: services = [] } = useQuery({
     queryKey: ["services", barbershop?.id],
-    queryFn: () => base44.entities.Service.filter({ barbershop_id: barbershop.id }),
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from('services')
+        .select('*')
+        .eq('barbershop_id', barbershop.id)
+        .eq('is_active', true)
+        .order('name');
+
+n      if (error) throw error;
+      return data || [];
+    },
     enabled: !!barbershop,
   });
 
@@ -88,7 +110,7 @@ export default function AdminMarketing() {
         inactive_clients: 0 // Simplified
       };
 
-      const response = await base44.integrations.Core.InvokeLLM({
+      const response = await InvokeLLM({
         prompt: `Crie 3 campanhas de email marketing para a barbearia "${barbershop.name}":
 
 Dados:
@@ -129,7 +151,7 @@ Formato: Markdown com seções claras.`,
     const loadingToast = toast.loading("🤖 IA criando posts para redes sociais...");
 
     try {
-      const response = await base44.integrations.Core.InvokeLLM({
+      const response = await InvokeLLM({
         prompt: `Crie 5 posts para redes sociais (Instagram/Facebook) para a barbearia "${barbershop.name}":
 
 Serviços oferecidos: ${services.map(s => s.name).join(", ")}
@@ -175,7 +197,7 @@ Formato simples e direto.`,
         bookings: appointments.filter(a => a.service_id === s.id).length
       }));
 
-      const response = await base44.integrations.Core.InvokeLLM({
+      const response = await InvokeLLM({
         prompt: `Analise os dados e sugira 5 pacotes/promoções para atrair mais clientes:
 
 Serviços e desempenho:

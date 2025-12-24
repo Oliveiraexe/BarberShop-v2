@@ -1,4 +1,5 @@
-import { base44 } from "@/api/base44Client";
+import { supabase } from "@/api/supabaseClient";
+import { SendEmail, SendSMS } from "@/api/integrations";
 import { format } from "date-fns";
 import { ptBR } from "date-fns/locale";
 
@@ -17,15 +18,15 @@ export class NotificationService {
   }) {
     try {
       // Buscar configurações
-      const settingsResult = await base44.entities.NotificationSettings.filter({ 
-        barbershop_id 
-      });
-      
-      if (settingsResult.length === 0) {
+      const { data: settingsResult, error: settingsError } = await supabase.from('notification_settings').select('*').eq('barbershop_id', barbershop_id).limit(1);
+      if (settingsError) {
+        console.error('Erro ao buscar configuração de notificações:', settingsError);
+        return;
+      }
+      if (!settingsResult || settingsResult.length === 0) {
         console.log("Notificações não configuradas para esta barbearia");
         return;
       }
-      
       const settings = settingsResult[0];
       
       // Verificar se tipo de notificação está habilitado
@@ -88,7 +89,7 @@ export class NotificationService {
       
       // EMAIL
       if (channel === "email" && recipient.email) {
-        await base44.integrations.Core.SendEmail({
+        await SendEmail({
           to: recipient.email,
           subject,
           body: message
@@ -111,7 +112,7 @@ export class NotificationService {
         const smsMessage = `${subject}\n${message}`.substring(0, 160); // Limite SMS
         
         // Usar serviço de SMS (Twilio, AWS SNS, etc)
-        await this.sendSMSMessage(cleanPhone, smsMessage);
+        await SendSMS({ to: cleanPhone, body: smsMessage });
         status = "sent";
       }
       
@@ -123,7 +124,7 @@ export class NotificationService {
       }
       
       // Registrar log
-      await base44.entities.NotificationLog.create({
+      await supabase.from('notification_log').insert({
         barbershop_id,
         appointment_id: appointment?.id,
         recipient_id: recipient.id,
@@ -139,7 +140,7 @@ export class NotificationService {
       
     } catch (error) {
       // Registrar falha
-      await base44.entities.NotificationLog.create({
+      await supabase.from('notification_log').insert({
         barbershop_id,
         appointment_id: appointment?.id,
         recipient_id: recipient.id,
@@ -158,16 +159,16 @@ export class NotificationService {
   // WhatsApp via API - Integração Real
   static async sendWhatsAppMessage(phone, message, barbershop_id) {
     try {
-      // Buscar configuração do WhatsApp
-      const configResult = await base44.entities.WhatsAppConfig.filter({ 
-        barbershop_id,
-        enabled: true 
-      });
-      
-      if (configResult.length === 0) {
+      // Buscar configuração do WhatsApp via Supabase
+      const { data: configResult, error: configError } = await supabase.from('whatsapp_configs').select('*').eq('barbershop_id', barbershop_id).eq('enabled', true).limit(1);
+      if (configError) {
+        console.error('Erro ao buscar configuração do WhatsApp:', configError);
+        throw configError;
+      }
+      if (!configResult || configResult.length === 0) {
         throw new Error('WhatsApp não configurado');
       }
-      
+
       const config = configResult[0];
       const cleanPhone = phone.replace(/\D/g, '');
       

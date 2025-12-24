@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from "react";
-import { base44 } from "@/api/base44Client";
+import { supabase } from "@/api/supabaseClient";
+import { InvokeLLM } from "@/api/integrations";
 import { useQuery } from "@tanstack/react-query";
 import { 
   Sparkles, 
@@ -31,21 +32,40 @@ export default function AdminReviewAnalysis() {
 
   const loadData = async () => {
     try {
-      const currentUser = await base44.auth.me();
+      const { data: { user: currentUser }, error: userError } = await supabase.auth.getUser();
+      if (userError || !currentUser) {
+        window.location.href = '/login';
+        return;
+      }
       setUser(currentUser);
 
-      const shops = await base44.entities.Barbershop.filter({ owner_id: currentUser.id });
-      if (shops.length > 0) {
+      const { data: shops, error: shopsError } = await supabase
+        .from('barbershops')
+        .select('*')
+        .eq('owner_id', currentUser.id);
+
+      if (shopsError) throw shopsError;
+      if (shops && shops.length > 0) {
         setBarbershop(shops[0]);
       }
     } catch (error) {
-      base44.auth.redirectToLogin();
+      console.error('Erro ao carregar usuário:', error);
+      toast.error('Erro ao carregar dados');
+      window.location.href = '/login';
     }
   };
 
   const { data: reviews = [] } = useQuery({
     queryKey: ["reviews", barbershop?.id],
-    queryFn: () => base44.entities.Review.filter({ barbershop_id: barbershop.id }),
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from('reviews')
+        .select('*')
+        .eq('barbershop_id', barbershop.id)
+        .order('created_date', { ascending: false });
+      if (error) throw error;
+      return data || [];
+    },
     enabled: !!barbershop,
   });
 
@@ -65,22 +85,8 @@ export default function AdminReviewAnalysis() {
         barber: r.barber_id
       }));
 
-      const response = await base44.integrations.Core.InvokeLLM({
-        prompt: `Analise o sentimento e identifique padrões nas avaliações:
-
-AVALIAÇÕES:
-${JSON.stringify(reviewsData, null, 2)}
-
-Forneça:
-1. ANÁLISE DE SENTIMENTO GERAL: Positivo/Neutro/Negativo com percentuais
-2. PRINCIPAIS ELOGIOS: Top 3 aspectos mais elogiados
-3. PRINCIPAIS CRÍTICAS: Top 3 problemas mencionados
-4. TENDÊNCIAS: Padrões identificados (ex: "sempre mencionam atendimento")
-5. AÇÕES RECOMENDADAS: 3-4 ações específicas para melhorar
-6. PALAVRAS-CHAVE POSITIVAS: Termos mais usados em reviews positivos
-7. PALAVRAS-CHAVE NEGATIVAS: Termos mais usados em reviews negativos
-
-Seja específico e orientado a ação!`,
+      const response = await InvokeLLM({
+        prompt: `Analise o sentimento e identifique padrões nas avaliações:\n\nAVALIAÇÕES:\n${JSON.stringify(reviewsData, null, 2)}\n\nForneça:\n1. ANÁLISE DE SENTIMENTO GERAL: Positivo/Neutro/Negativo com percentuais\n2. PRINCIPAIS ELOGIOS: Top 3 aspectos mais elogiados\n3. PRINCIPAIS CRÍTICAS: Top 3 problemas mencionados\n4. TENDÊNCIAS: Padrões identificados (ex: "sempre mencionam atendimento")\n5. AÇÕES RECOMENDADAS: 3-4 ações específicas para melhorar\n6. PALAVRAS-CHAVE POSITIVAS: Termos mais usados em reviews positivos\n7. PALAVRAS-CHAVE NEGATIVAS: Termos mais usados em reviews negativos\n\nSeja específico e orientado a ação!`,
       });
 
       setSentimentAnalysis(response);
@@ -96,21 +102,8 @@ Seja específico e orientado a ação!`,
     setIsAnalyzing(true);
 
     try {
-      const response = await base44.integrations.Core.InvokeLLM({
-        prompt: `Gere uma resposta profissional e personalizada para esta avaliação:
-
-AVALIAÇÃO:
-Nota: ${rating}/5
-Comentário: "${reviewComment}"
-
-A resposta deve:
-- Ser cordial e profissional
-- Agradecer o feedback
-- ${rating >= 4 ? "Demonstrar satisfação e reforçar compromisso" : "Demonstrar empatia e oferecer solução"}
-- Ter no máximo 3 frases
-- Ser genuína, não genérica
-
-Retorne apenas a resposta, sem aspas ou formatação.`,
+      const response = await InvokeLLM({
+        prompt: `Gere uma resposta profissional e personalizada para esta avaliação:\n\nAVALIAÇÃO:\nNota: ${rating}/5\nComentário: "${reviewComment}"\n\nA resposta deve:\n- Ser cordial e profissional\n- Agradecer o feedback\n- ${rating >= 4 ? "Demonstrar satisfação e reforçar compromisso" : "Demonstrar empatia e oferecer solução"}\n- Ter no máximo 3 frases\n- Ser genuína, não genérica\n\nRetorne apenas a resposta, sem aspas ou formatação.`,
       });
 
       setSuggestedReplies(prev => ({ ...prev, [reviewId]: response }));

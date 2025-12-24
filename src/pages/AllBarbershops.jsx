@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { base44 } from "@/api/base44Client";
+import { supabase } from "@/api/supabaseClient";
 import { useQuery } from "@tanstack/react-query";
 import { Search, MapPin, Filter } from "lucide-react";
 import { Input } from "@/components/ui/input";
@@ -20,7 +20,11 @@ export default function AllBarbershops() {
 
   const { data: barbershops = [], isLoading } = useQuery({
     queryKey: ["allBarbershops"],
-    queryFn: () => base44.entities.Barbershop.filter({ is_active: true }),
+    queryFn: async () => {
+      const { data, error } = await supabase.from('barbershops').select('*').eq('is_active', true).order('name');
+      if (error) throw error;
+      return data || [];
+    },
   });
 
   // Get unique cities

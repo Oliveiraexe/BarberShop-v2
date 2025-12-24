@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from "react";
-import { base44 } from "@/api/base44Client";
+import { supabase } from "@/api/supabaseClient";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Clock, Save, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -31,23 +31,31 @@ export default function BarberAvailability() {
 
   const loadData = async () => {
     try {
-      const currentUser = await base44.auth.me();
+      const { data: { user: currentUser }, error } = await supabase.auth.getUser();
+      if (error || !currentUser) {
+        window.location.href = '/login';
+        return;
+      }
       setUser(currentUser);
 
-      const barbers = await base44.entities.Barber.filter({ email: currentUser.email });
-      if (barbers.length > 0) {
+      const { data: barbers, error: bError } = await supabase.from('barbers').select('*').eq('email', currentUser.email);
+      if (!bError && barbers && barbers.length > 0) {
         setBarber(barbers[0]);
         setWorkingHours(barbers[0].working_hours || {});
       }
     } catch (error) {
-      base44.auth.redirectToLogin();
+      console.error('Erro ao carregar barbeiro:', error);
+      window.location.href = '/login';
     }
   };
 
   const saveMutation = useMutation({
-    mutationFn: (data) => base44.entities.Barber.update(barber.id, data),
+    mutationFn: async (data) => {
+      const { error } = await supabase.from('barbers').update(data).eq('id', barber.id);
+      if (error) throw error;
+    },
     onSuccess: () => {
-      queryClient.invalidateQueries(["barber"]);
+      queryClient.invalidateQueries({ queryKey: ["barber"] });
       toast.success("Disponibilidade atualizada!");
     },
   });

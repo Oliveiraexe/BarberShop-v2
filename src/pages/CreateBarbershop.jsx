@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from "react";
-import { base44 } from "@/api/base44Client";
+import { supabase } from "@/api/supabaseClient";
+import { InvokeLLM, GenerateImage, UploadFile } from "@/api/integrations";
 import { useNavigate } from "react-router-dom";
 import { createPageUrl } from "@/utils";
 import {
@@ -47,30 +48,38 @@ export default function CreateBarbershop() {
 
   const loadUser = async () => {
     try {
-      // 🔄 MIGRAÇÃO SUPABASE: Substituir por authService.getCurrentUser()
-      const currentUser = await base44.auth.me();
+      const { data: { user: currentUser }, error } = await supabase.auth.getUser();
+      if (error || !currentUser) {
+        toast.error("❌ Faça login para continuar");
+        window.location.href = '/login';
+        return;
+      }
       setUser(currentUser);
-      
+
       // VERIFICAÇÃO 1: Verificar se tem permissão para criar barbearia
       if (!currentUser.can_create_barbershop && !currentUser.is_super_admin) {
         toast.error("❌ Você precisa adquirir um plano primeiro");
         navigate(createPageUrl("Pricing"));
         return;
       }
-      
+
       // VERIFICAÇÃO 2: Verificar se já tem barbearia cadastrada
-      const existingBarbershops = await base44.entities.Barbershop.filter({ owner_id: currentUser.id });
-      if (existingBarbershops.length > 0) {
+      const { data: existingBarbershops, error: shopsError } = await supabase
+        .from('barbershops')
+        .select('*')
+        .eq('owner_id', currentUser.id);
+      if (shopsError) throw shopsError;
+      if (existingBarbershops && existingBarbershops.length > 0) {
         toast.error("❌ Você já possui uma barbearia cadastrada");
         navigate(createPageUrl("AdminDashboard"));
         return;
       }
-      
+
       setFormData(prev => ({ ...prev, email: currentUser.email }));
     } catch (error) {
       console.error("Erro ao carregar usuário:", error);
       toast.error("❌ Erro ao carregar seus dados. Faça login novamente.");
-      base44.auth.redirectToLogin(window.location.href);
+      window.location.href = '/login';
     }
   };
 
@@ -87,7 +96,7 @@ export default function CreateBarbershop() {
       // 1. Gerar descrição com IA
       toast.loading("🤖 Gerando descrição...", { id: loadingToast });
       // 🔄 MIGRAÇÃO SUPABASE: Substituir por aiService.invokeLLM() usando OpenAI - Ver Passo 8
-      const descriptionResponse = await base44.integrations.Core.InvokeLLM({
+      const descriptionResponse = await InvokeLLM({
         prompt: `Crie uma descrição profissional e atraente para uma barbearia chamada "${formData.name}". 
         A descrição deve ter 2-3 frases, ser convidativa e destacar qualidade, profissionalismo e atendimento.
         Seja criativo mas profissional. Não use emojis.`,
@@ -100,25 +109,24 @@ export default function CreateBarbershop() {
 
       // 2. Gerar Logo com IA
       toast.loading("🤖 Gerando logo profissional...", { id: loadingToast });
-      // 🔄 MIGRAÇÃO SUPABASE: Substituir por aiService.generateImage() usando DALL-E
-      const logoResponse = await base44.integrations.Core.GenerateImage({
+      const logoResponse = await GenerateImage({
         prompt: `Professional modern barber shop logo for "${formData.name}", minimalist design, sharp scissors and comb icon, gold and black colors, clean background, high quality, business logo style`,
       });
 
       setFormData(prev => ({ 
         ...prev, 
-        logo_url: logoResponse.url 
+        logo_url: logoResponse.url || logoResponse.file_url || logoResponse?.url || '' 
       }));
 
       // 3. Gerar Capa com IA
       toast.loading("🤖 Gerando foto de capa...", { id: loadingToast });
-      const coverResponse = await base44.integrations.Core.GenerateImage({
+      const coverResponse = await GenerateImage({
         prompt: `Professional barber shop interior photo, modern and elegant barbershop, leather chairs, mirrors, professional lighting, clean and organized space, premium atmosphere, realistic photography style`,
       });
 
       setFormData(prev => ({ 
         ...prev, 
-        cover_url: coverResponse.url 
+        cover_url: coverResponse.url || coverResponse.file_url || coverResponse?.url || '' 
       }));
 
       toast.success("✅ Conteúdo gerado com sucesso pela IA!", { id: loadingToast });
@@ -151,7 +159,7 @@ export default function CreateBarbershop() {
 
     try {
       // 🔄 MIGRAÇÃO SUPABASE: Substituir por uploadFile() usando Storage API
-      const { file_url } = await base44.integrations.Core.UploadFile({ file });
+      const { file_url } = await UploadFile({ file });
       setFormData(prev => ({ ...prev, [field]: file_url }));
       toast.success("✅ Imagem carregada com sucesso!", { id: loadingToast });
     } catch (error) {
@@ -224,14 +232,22 @@ export default function CreateBarbershop() {
         total_reviews: 0
       };
 
-      // 🔄 MIGRAÇÃO SUPABASE: Substituir por entities.Barbershop.create()
-      await base44.entities.Barbershop.create(barbershopData);
-      
-      // Atualizar tipo de conta do usuário para dono de barbearia
-      // 🔄 MIGRAÇÃO SUPABASE: Substituir por authService.updateMe()
-      await base44.auth.updateMe({ 
-        account_type: "barbershop_owner"
-      });
+      // Criar barbearia
+      const { data: createdShop, error: createError } = await supabase
+        .from('barbershops')
+        .insert(barbershopData)
+        .select()
+        .single();
+      if (createError) throw createError;
+
+      // Atualizar tipo de conta do usuário na tabela users
+      const { data: updatedUser, error: updateUserError } = await supabase
+        .from('users')
+        .update({ account_type: 'barbershop_owner' })
+        .eq('id', user.id)
+        .select()
+        .single();
+      if (updateUserError) throw updateUserError;
       
       toast.success("✅ Barbearia criada com sucesso!");
       

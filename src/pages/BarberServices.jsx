@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from "react";
-import { base44 } from "@/api/base44Client";
+import { supabase } from "@/api/supabaseClient";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { Scissors, Plus, Edit, Trash2, Loader2, DollarSign, Clock } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -30,33 +30,42 @@ export default function BarberServices() {
 
   const loadData = async () => {
     try {
-      const currentUser = await base44.auth.me();
+      const { data: { user: currentUser }, error } = await supabase.auth.getUser();
+      if (error || !currentUser) {
+        window.location.href = '/login';
+        return;
+      }
       setUser(currentUser);
 
-      const barbers = await base44.entities.Barber.filter({ email: currentUser.email });
-      if (barbers.length > 0) {
+      const { data: barbers, error: bError } = await supabase.from('barbers').select('*').eq('email', currentUser.email);
+      if (!bError && barbers && barbers.length > 0) {
         setBarber(barbers[0]);
       }
     } catch (error) {
-      base44.auth.redirectToLogin();
+      console.error('Erro ao carregar barbeiro:', error);
+      window.location.href = '/login';
     }
   };
 
   const { data: services = [] } = useQuery({
     queryKey: ["barberServices", barber?.id],
     queryFn: async () => {
-      const allServices = await base44.entities.Service.filter({ barbershop_id: barber.barbershop_id });
-      return allServices.filter(s => barber.services_ids?.includes(s.id) || !barber.services_ids);
+      const { data: allServices, error } = await supabase.from('services').select('*').eq('barbershop_id', barber.barbershop_id).order('name');
+      if (error) throw error;
+      return (allServices || []).filter(s => barber.services_ids?.includes(s.id) || !barber.services_ids);
     },
     enabled: !!barber?.id,
   });
 
   const saveMutation = useMutation({
-    mutationFn: (data) => {
+    mutationFn: async (data) => {
       if (editingService) {
-        return base44.entities.Service.update(editingService.id, data);
+        const { error } = await supabase.from('services').update(data).eq('id', editingService.id);
+        if (error) throw error;
+      } else {
+        const { error } = await supabase.from('services').insert({ ...data, barbershop_id: barber.barbershop_id });
+        if (error) throw error;
       }
-      return base44.entities.Service.create({ ...data, barbershop_id: barber.barbershop_id });
     },
     onSuccess: () => {
       queryClient.invalidateQueries(["barberServices"]);
@@ -67,7 +76,10 @@ export default function BarberServices() {
   });
 
   const deleteMutation = useMutation({
-    mutationFn: (id) => base44.entities.Service.delete(id),
+    mutationFn: async (id) => {
+      const { error } = await supabase.from('services').delete().eq('id', id);
+      if (error) throw error;
+    },
     onSuccess: () => {
       queryClient.invalidateQueries(["barberServices"]);
       toast.success("Serviço removido!");

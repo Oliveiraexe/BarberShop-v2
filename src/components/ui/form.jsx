@@ -47,7 +47,10 @@ const useFormField = () => {
 
 const FormItemContext = React.createContext({})
 
-const FormItem = React.forwardRef(({ className, ...props }, ref) => {
+/**
+ * @type {import('react').ForwardRefExoticComponent<import('react').HTMLAttributes<HTMLDivElement> & import('react').RefAttributes<HTMLDivElement>>}
+ */
+const FormItem = React.forwardRef(function FormItem({ className, ...props }, ref) {
   const id = React.useId()
 
   return (
@@ -58,7 +61,7 @@ const FormItem = React.forwardRef(({ className, ...props }, ref) => {
 })
 FormItem.displayName = "FormItem"
 
-const FormLabel = React.forwardRef(({ className, ...props }, ref) => {
+const FormLabel = React.forwardRef(function FormLabel({ className, ...props }, ref) {
   const { error, formItemId } = useFormField()
 
   return (
@@ -71,7 +74,10 @@ const FormLabel = React.forwardRef(({ className, ...props }, ref) => {
 })
 FormLabel.displayName = "FormLabel"
 
-const FormControl = React.forwardRef(({ ...props }, ref) => {
+/**
+ * @type {import('react').ForwardRefExoticComponent<any & import('react').RefAttributes<any>>}
+ */
+const FormControl = React.forwardRef(function FormControl({ ...props }, ref) {
   const { error, formItemId, formDescriptionId, formMessageId } = useFormField()
 
   return (
@@ -88,6 +94,45 @@ const FormControl = React.forwardRef(({ ...props }, ref) => {
   );
 })
 FormControl.displayName = "FormControl"
+
+/**
+ * @type {import('react').ForwardRefExoticComponent<import('react').HTMLAttributes<HTMLParagraphElement> & import('react').RefAttributes<HTMLParagraphElement>>}
+ */
+const FormDescription = React.forwardRef(function FormDescription({ className, ...props }, ref) {
+  const { formDescriptionId } = useFormField()
+
+  return (
+    (<p
+      ref={ref}
+      id={formDescriptionId}
+      className={cn("text-[0.8rem] text-muted-foreground", className)}
+      {...props} />)
+  );
+})
+FormDescription.displayName = "FormDescription"
+
+/**
+ * @type {import('react').ForwardRefExoticComponent<import('react').HTMLAttributes<HTMLParagraphElement> & import('react').RefAttributes<HTMLParagraphElement>>}
+ */
+const FormMessage = React.forwardRef(function FormMessage({ className, children, ...props }, ref) {
+  const { error, formMessageId } = useFormField()
+  const body = error ? String(error?.message) : children
+
+  if (!body) {
+    return null
+  }
+
+  return (
+    (<p
+      ref={ref}
+      id={formMessageId}
+      className={cn("text-[0.8rem] font-medium text-destructive", className)}
+      {...props}>
+      {body}
+    </p>)
+  );
+})
+FormMessage.displayName = "FormMessage"
 
 const FormDescription = React.forwardRef(({ className, ...props }, ref) => {
   const { formDescriptionId } = useFormField()

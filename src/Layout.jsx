@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { base44 } from "@/api/base44Client";
+import { supabase } from "@/api/supabaseClient";
 import { createPageUrl } from "./utils";
 import {
   Scissors,
@@ -50,15 +50,17 @@ export default function Layout({ children, currentPageName }) {
 
   const loadUser = async () => {
     try {
-      // 🔄 MIGRAÇÃO SUPABASE: Substituir por authService.getCurrentUser()
-      // Ver documentação em: pages/MigracaoSupabase > APIs > Autenticação
-      const currentUser = await base44.auth.me();
+      // Buscar usuário atual via Supabase
+      const { data: { user: currentUser }, error: userError } = await supabase.auth.getUser();
+      if (userError || !currentUser) {
+        setUser(null);
+        return;
+      }
       setUser(currentUser);
-      
-      // 🔄 MIGRAÇÃO SUPABASE: Substituir por entities.Barbershop.filter()
-      // Ver documentação em: pages/MigracaoSupabase > APIs > Entidades - CRUD
-      const barbershops = await base44.entities.Barbershop.filter({ owner_id: currentUser.id });
-      if (barbershops.length > 0) {
+
+      // Buscar barbearia do usuário
+      const { data: barbershops, error: bsError } = await supabase.from('barbershops').select('*').eq('owner_id', currentUser.id).limit(1);
+      if (!bsError && barbershops && barbershops.length > 0) {
         setUserBarbershop(barbershops[0]);
       }
     } catch (error) {
@@ -67,8 +69,9 @@ export default function Layout({ children, currentPageName }) {
   };
 
   const handleLogout = async () => {
-    // 🔄 MIGRAÇÃO SUPABASE: Substituir por authService.logout()
-    await base44.auth.logout();
+    await supabase.auth.signOut();
+    setUser(null);
+    navigate('/');
   };
 
   const isAdminPage = currentPageName?.startsWith("Admin");
@@ -425,7 +428,7 @@ export default function Layout({ children, currentPageName }) {
                 </>
               ) : (
                 <Button
-                  onClick={() => base44.auth.redirectToLogin()}
+                  onClick={() => navigate('/login')}
                   className="bg-[#C9A227] hover:bg-[#E8D48A] text-[#0A0A0B] font-semibold"
                 >
                   Entrar

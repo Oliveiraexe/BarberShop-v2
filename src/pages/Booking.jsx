@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from "react";
-import { base44 } from "@/api/base44Client";
+import { supabase } from "@/api/supabaseClient";
 import { useNavigate } from "react-router-dom";
 import { createPageUrl } from "@/utils";
 import { useQuery } from "@tanstack/react-query";
@@ -62,31 +62,45 @@ export default function Booking() {
 
   const loadUser = async () => {
     try {
-      const currentUser = await base44.auth.me();
+      const { data: { user: currentUser }, error } = await supabase.auth.getUser();
+      if (error || !currentUser) {
+        window.location.href = `/login?redirect=${encodeURIComponent(window.location.href)}`;
+        return;
+      }
       setUser(currentUser);
     } catch (error) {
-      base44.auth.redirectToLogin(window.location.href);
+      console.error('Erro ao carregar usuário:', error);
+      window.location.href = `/login?redirect=${encodeURIComponent(window.location.href)}`;
     }
   };
 
   const { data: barbershop } = useQuery({
     queryKey: ["barbershop", barbershopId],
     queryFn: async () => {
-      const results = await base44.entities.Barbershop.filter({ id: barbershopId });
-      return results[0];
+      const { data, error } = await supabase.from('barbershops').select('*').eq('id', barbershopId).limit(1).single();
+      if (error) throw error;
+      return data;
     },
     enabled: !!barbershopId,
   });
 
   const { data: services = [] } = useQuery({
     queryKey: ["services", barbershopId],
-    queryFn: () => base44.entities.Service.filter({ barbershop_id: barbershopId, is_active: true }),
+    queryFn: async () => {
+      const { data, error } = await supabase.from('services').select('*').eq('barbershop_id', barbershopId).eq('is_active', true).order('name');
+      if (error) throw error;
+      return data || [];
+    },
     enabled: !!barbershopId,
   });
 
   const { data: packages = [] } = useQuery({
     queryKey: ["packages", barbershopId],
-    queryFn: () => base44.entities.ServicePackage.filter({ barbershop_id: barbershopId, is_active: true }),
+    queryFn: async () => {
+      const { data, error } = await supabase.from('service_packages').select('*').eq('barbershop_id', barbershopId).eq('is_active', true);
+      if (error) throw error;
+      return data || [];
+    },
     enabled: !!barbershopId,
   });
 
@@ -100,38 +114,40 @@ export default function Booking() {
 
   const { data: barbers = [] } = useQuery({
     queryKey: ["barbers", barbershopId],
-    queryFn: () => base44.entities.Barber.filter({ barbershop_id: barbershopId, is_active: true }),
+    queryFn: async () => {
+      const { data, error } = await supabase.from('barbers').select('*').eq('barbershop_id', barbershopId).eq('is_active', true).order('name');
+      if (error) throw error;
+      return data || [];
+    },
     enabled: !!barbershopId,
   });
 
   const { data: appointments = [] } = useQuery({
     queryKey: ["appointments", barbershopId, selectedBarber?.id, selectedDate],
-    queryFn: () => base44.entities.Appointment.filter({
-      barbershop_id: barbershopId,
-      barber_id: selectedBarber?.id,
-      date: format(selectedDate, "yyyy-MM-dd"),
-      status: ["pending", "confirmed"]
-    }),
+    queryFn: async () => {
+      const { data, error } = await supabase.from('appointments').select('*').eq('barbershop_id', barbershopId).eq('barber_id', selectedBarber?.id).eq('date', format(selectedDate, "yyyy-MM-dd")).in('status', ["pending", "confirmed"]);
+      if (error) throw error;
+      return data || [];
+    },
     enabled: !!selectedBarber && !!selectedDate,
   });
 
   const { data: blockedTimes = [] } = useQuery({
     queryKey: ["blockedTimes", barbershopId, selectedBarber?.id],
-    queryFn: () => base44.entities.BlockedTime.filter({
-      barbershop_id: barbershopId,
-      barber_id: selectedBarber?.id
-    }),
+    queryFn: async () => {
+      const { data, error } = await supabase.from('blocked_times').select('*').eq('barbershop_id', barbershopId).eq('barber_id', selectedBarber?.id);
+      if (error) throw error;
+      return data || [];
+    },
     enabled: !!selectedBarber,
   });
 
   const { data: paymentSettings } = useQuery({
     queryKey: ["paymentSettings", barbershopId],
     queryFn: async () => {
-      const result = await base44.entities.PaymentSettings.filter({ 
-        barbershop_id: barbershopId,
-        enabled: true
-      });
-      return result.length > 0 ? result[0] : null;
+      const { data, error } = await supabase.from('payment_settings').select('*').eq('barbershop_id', barbershopId).eq('enabled', true);
+      if (error) throw error;
+      return data && data.length > 0 ? data[0] : null;
     },
     enabled: !!barbershopId,
   });
@@ -177,7 +193,7 @@ export default function Booking() {
 
   const handleSubmit = async (payment = null) => {
     if (!user) {
-      base44.auth.redirectToLogin(window.location.href);
+      window.location.href = `/login?next=${window.location.href}`;
       return;
     }
 
@@ -188,8 +204,8 @@ export default function Booking() {
         barbershop_id: barbershopId,
         barber_id: selectedBarber.id,
         client_id: user.id,
-        client_name: user.full_name || user.email,
-        client_phone: user.phone || "",
+        client_name: user.user_metadata?.full_name || user.email,
+        client_phone: user.user_metadata?.phone || user.phone || "",
         client_email: user.email,
         service_id: selectedService.id,
         service_name: selectedService.name,
@@ -203,35 +219,37 @@ export default function Booking() {
         ...(payment || {})
       };
 
-      const newAppointment = await base44.entities.Appointment.create(appointmentData);
+      const { data: created, error: createError } = await supabase.from('appointments').insert(appointmentData).select().single();
+      if (createError) throw createError;
 
       // Atualizar uso do voucher
       if (appliedVoucher) {
-        await base44.entities.Voucher.update(appliedVoucher.id, {
-          current_uses: (appliedVoucher.current_uses || 0) + 1
-        });
+        const { error: vError } = await supabase.from('vouchers').update({ current_uses: (appliedVoucher.current_uses || 0) + 1 }).eq('id', appliedVoucher.id);
+        if (vError) throw vError;
 
-        await base44.entities.VoucherUsage.create({
+        const { error: vuError } = await supabase.from('voucher_usages').insert({
           barbershop_id: barbershopId,
           voucher_id: appliedVoucher.id,
-          appointment_id: newAppointment.id,
+          appointment_id: created.id,
           client_id: user.id,
-          client_name: user.full_name || user.email,
+          client_name: user.user_metadata?.full_name || user.email,
           discount_applied: appliedVoucher.discount
         });
+        if (vuError) throw vuError;
       }
 
       // Enviar notificações
       NotificationService.sendNotification({
         barbershop_id: barbershopId,
-        appointment: { ...appointmentData, id: newAppointment.id },
-        recipient: { id: user.id, email: user.email, phone: user.phone },
+        appointment: { ...appointmentData, id: created.id },
+        recipient: { id: user.id, email: user.email, phone: user.user_metadata?.phone || user.phone },
         notification_type: "booking_confirmation"
       });
       
       toast.success("Agendamento realizado com sucesso!");
       navigate(createPageUrl("MyAppointments"));
     } catch (error) {
+      console.error('Erro ao criar agendamento:', error);
       toast.error("Erro ao realizar agendamento. Tente novamente.");
     } finally {
       setIsSubmitting(false);

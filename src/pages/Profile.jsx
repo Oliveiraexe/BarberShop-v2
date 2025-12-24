@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from "react";
-import { base44 } from "@/api/base44Client";
-import { Link } from "react-router-dom";
+import { supabase } from "@/api/supabaseClient";
+import { UploadFile } from "@/api/integrations";
+import { Link, useNavigate } from "react-router-dom";
 import { createPageUrl } from "@/utils";
 import { useQuery } from "@tanstack/react-query";
 import { 
@@ -39,8 +40,15 @@ export default function Profile() {
 
   const loadUser = async () => {
     try {
-      // 🔄 MIGRAÇÃO SUPABASE: Substituir por authService.getCurrentUser()
-      const currentUser = await base44.auth.me();
+      const { data: { user: authUser }, error: authError } = await supabase.auth.getUser();
+      if (authError || !authUser) {
+        // Redirect to login with return URL
+        window.location.href = `/login?next=${window.location.pathname}`;
+        return;
+      }
+      const { data: profile, error: profileError } = await supabase.from('users').select('*').eq('id', authUser.id).single();
+      if (profileError) throw profileError;
+      const currentUser = { ...authUser, ...profile };
       setUser(currentUser);
       setFormData({
         full_name: currentUser.full_name || "",
@@ -48,7 +56,7 @@ export default function Profile() {
         avatar_url: currentUser.avatar_url || ""
       });
     } catch (error) {
-      base44.auth.redirectToLogin();
+      window.location.href = `/login?next=${window.location.pathname}`;
     } finally {
       setIsLoading(false);
     }
@@ -59,8 +67,15 @@ export default function Profile() {
     setIsSaving(true);
 
     try {
-      // 🔄 MIGRAÇÃO SUPABASE: Substituir por authService.updateMe(formData)
-      await base44.auth.updateMe(formData);
+      const { data: { user: authUser } } = await supabase.auth.getUser();
+      if (!authUser) throw new Error('Not authenticated');
+      const { error } = await supabase.from('users').update({
+        full_name: formData.full_name,
+        phone: formData.phone,
+        avatar_url: formData.avatar_url
+      }).eq('id', authUser.id);
+      // Note: if you store profile in auth metadata instead, modify accordingly
+      if (error) throw error;
       toast.success("Perfil atualizado com sucesso!");
       loadUser();
     } catch (error) {
@@ -75,7 +90,7 @@ export default function Profile() {
     if (!file) return;
 
     try {
-      const { file_url } = await base44.integrations.Core.UploadFile({ file });
+      const { file_url } = await UploadFile({ file });
       setFormData(prev => ({ ...prev, avatar_url: file_url }));
       toast.success("Imagem carregada!");
     } catch (error) {
@@ -86,7 +101,11 @@ export default function Profile() {
   // Fetch all active barbershops
   const { data: barbershops = [] } = useQuery({
     queryKey: ["allBarbershops"],
-    queryFn: () => base44.entities.Barbershop.filter({ is_active: true }, "-created_date"),
+    queryFn: async () => {
+      const { data, error } = await supabase.from('barbershops').select('*').eq('is_active', true).order('created_date', { ascending: false });
+      if (error) throw error;
+      return data;
+    },
   });
 
   if (isLoading) {
@@ -194,7 +213,7 @@ export default function Profile() {
               <Button
                 type="button"
                 variant="outline"
-                onClick={() => base44.auth.logout()}
+                onClick={async () => { await supabase.auth.signOut(); window.location.href = '/'; }}
                 className="text-red-600 border-red-200 hover:bg-red-50"
               >
                 <LogOut className="w-4 h-4 mr-2" />

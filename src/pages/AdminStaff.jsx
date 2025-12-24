@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from "react";
-import { base44 } from "@/api/base44Client";
+import { supabase } from "@/api/supabaseClient";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import { createPageUrl } from "@/utils";
@@ -87,32 +87,69 @@ export default function AdminStaff() {
 
   const loadUser = async () => {
     try {
-      const currentUser = await base44.auth.me();
+      const { data: { user: currentUser }, error: userError } = await supabase.auth.getUser();
+      if (userError || !currentUser) {
+        window.location.href = '/login';
+        return;
+      }
       setUser(currentUser);
       
-      const barbershops = await base44.entities.Barbershop.filter({ owner_id: currentUser.id });
-      if (barbershops.length > 0) {
-        setBarbershop(barbershops[0]);
+      const { data: shops, error: shopsError } = await supabase
+        .from('barbershops')
+        .select('*')
+        .eq('owner_id', currentUser.id)
+        .eq('is_active', true);
+      if (shopsError) throw shopsError;
+      if (shops && shops.length > 0) {
+        setBarbershop(shops[0]);
       }
     } catch (error) {
-      base44.auth.redirectToLogin();
+      console.error('Erro ao carregar usuário:', error);
+      toast.error('Erro ao carregar dados');
+      window.location.href = '/login';
     }
-  };
+  }; 
 
   const { data: staff = [], isLoading } = useQuery({
     queryKey: ["staff", barbershop?.id],
-    queryFn: () => base44.entities.Staff.filter({ barbershop_id: barbershop.id }),
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from('staff')
+        .select('*')
+        .eq('barbershop_id', barbershop.id)
+        .order('name');
+      if (error) throw error;
+      return data || [];
+    },
     enabled: !!barbershop?.id,
   });
 
   const { data: barbers = [] } = useQuery({
     queryKey: ["barbers", barbershop?.id],
-    queryFn: () => base44.entities.Barber.filter({ barbershop_id: barbershop.id }),
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from('barbers')
+        .select('*')
+        .eq('barbershop_id', barbershop.id)
+        .eq('is_active', true)
+        .order('name');
+      if (error) throw error;
+      return data || [];
+    },
     enabled: !!barbershop?.id,
   });
 
   const createMutation = useMutation({
-    mutationFn: (data) => base44.entities.Staff.create({ ...data, barbershop_id: barbershop.id }),
+    mutationFn: async (data) => {
+      const payload = { ...data, barbershop_id: barbershop.id };
+      const { data: created, error } = await supabase
+        .from('staff')
+        .insert(payload)
+        .select()
+        .single();
+      if (error) throw error;
+      return created;
+    },
     onSuccess: () => {
       queryClient.invalidateQueries(["staff"]);
       toast.success("Funcionário cadastrado com sucesso!");
@@ -125,7 +162,16 @@ export default function AdminStaff() {
   });
 
   const updateMutation = useMutation({
-    mutationFn: ({ id, data }) => base44.entities.Staff.update(id, data),
+    mutationFn: async ({ id, data }) => {
+      const { data: updated, error } = await supabase
+        .from('staff')
+        .update(data)
+        .eq('id', id)
+        .select()
+        .single();
+      if (error) throw error;
+      return updated;
+    },
     onSuccess: () => {
       queryClient.invalidateQueries(["staff"]);
       toast.success("Funcionário atualizado com sucesso!");
@@ -139,7 +185,16 @@ export default function AdminStaff() {
   });
 
   const deleteMutation = useMutation({
-    mutationFn: (id) => base44.entities.Staff.delete(id),
+    mutationFn: async (id) => {
+      const { data: deleted, error } = await supabase
+        .from('staff')
+        .delete()
+        .eq('id', id)
+        .select()
+        .single();
+      if (error) throw error;
+      return deleted;
+    },
     onSuccess: () => {
       queryClient.invalidateQueries(["staff"]);
       toast.success("Funcionário removido com sucesso!");

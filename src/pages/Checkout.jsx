@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from "react";
-import { base44 } from "@/api/base44Client";
+import { supabase } from "@/api/supabaseClient";
 import { useNavigate } from "react-router-dom";
 import { createPageUrl } from "@/utils";
 
@@ -39,10 +39,13 @@ function CheckoutForm({ plan, user }) {
       await new Promise(resolve => setTimeout(resolve, 2000));
 
       // Atualizar usuário para ter permissão de criar barbearia
-      await base44.auth.updateMe({
-        can_create_barbershop: true,
-        account_type: "barbershop_owner"
-      });
+      const { data: updatedUser, error: updateError } = await supabase
+        .from('users')
+        .update({ can_create_barbershop: true, account_type: 'barbershop_owner' })
+        .eq('id', user.id)
+        .select()
+        .single();
+      if (updateError) throw updateError;
 
       toast.success("🎉 Pagamento confirmado! Você agora pode cadastrar sua barbearia.");
       navigate(createPageUrl("CreateBarbershop"));
@@ -139,10 +142,13 @@ function BoletoForm({ plan, user }) {
       setBoletoUrl(mockBoletoUrl);
       
       // Atualizar usuário para ter permissão de criar barbearia
-      await base44.auth.updateMe({
-        can_create_barbershop: true,
-        account_type: "barbershop_owner"
-      });
+      const { data: updatedUser, error: updateError } = await supabase
+        .from('users')
+        .update({ can_create_barbershop: true, account_type: 'barbershop_owner' })
+        .eq('id', user.id)
+        .select()
+        .single();
+      if (updateError) throw updateError;
 
       toast.success("Boleto gerado! Você já pode cadastrar sua barbearia.");
     } catch (error) {
@@ -230,7 +236,11 @@ export default function Checkout() {
 
   const loadData = async () => {
     try {
-      const currentUser = await base44.auth.me();
+      const { data: { user: currentUser }, error } = await supabase.auth.getUser();
+      if (error || !currentUser) {
+        window.location.href = '/login';
+        return;
+      }
       setUser(currentUser);
 
       // Obter plano selecionado da URL
@@ -244,7 +254,8 @@ export default function Checkout() {
 
       setSelectedPlan(plans[planId] || plans.basic);
     } catch (error) {
-      base44.auth.redirectToLogin();
+      console.error('Erro ao carregar checkout:', error);
+      window.location.href = '/login';
     }
   };
 

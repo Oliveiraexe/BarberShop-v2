@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from "react";
-import { base44 } from "@/api/base44Client";
+import { supabase } from "@/api/supabaseClient";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useSearchParams } from "react-router-dom";
 import {
@@ -40,24 +40,34 @@ export default function LoyaltyRewards() {
 
   const loadUser = async () => {
     try {
-      const currentUser = await base44.auth.me();
+      const { data: { user: currentUser }, error } = await supabase.auth.getUser();
+      if (error || !currentUser) {
+        window.location.href = '/login';
+        return;
+      }
       setUser(currentUser);
     } catch (error) {
-      base44.auth.redirectToLogin();
+      console.error('Erro ao carregar usuário:', error);
+      window.location.href = '/login';
     }
   };
 
   const { data: barbershop } = useQuery({
     queryKey: ["barbershop", barbershopId],
-    queryFn: () => base44.entities.Barbershop.filter({ id: barbershopId }).then(res => res[0]),
+    queryFn: async () => {
+      const { data, error } = await supabase.from('barbershops').select('*').eq('id', barbershopId).limit(1).single();
+      if (error) throw error;
+      return data;
+    },
     enabled: !!barbershopId,
   });
 
   const { data: loyaltyProgram } = useQuery({
     queryKey: ["loyaltyProgram", barbershopId],
     queryFn: async () => {
-      const programs = await base44.entities.LoyaltyProgram.filter({ barbershop_id: barbershopId });
-      return programs.length > 0 ? programs[0] : null;
+      const { data: programs, error } = await supabase.from('loyalty_programs').select('*').eq('barbershop_id', barbershopId);
+      if (error) throw error;
+      return programs && programs.length > 0 ? programs[0] : null;
     },
     enabled: !!barbershopId,
   });
@@ -65,28 +75,27 @@ export default function LoyaltyRewards() {
   const { data: customerLoyalty, isLoading: loadingCustomer } = useQuery({
     queryKey: ["customerLoyalty", barbershopId, user?.id],
     queryFn: async () => {
-      const customers = await base44.entities.CustomerLoyalty.filter({ 
-        barbershop_id: barbershopId,
-        client_id: user.id 
-      });
-      return customers.length > 0 ? customers[0] : null;
+      const { data: customers, error } = await supabase.from('customer_loyalty').select('*').eq('barbershop_id', barbershopId).eq('client_id', user.id);
+      if (error) throw error;
+      return customers && customers.length > 0 ? customers[0] : null;
     },
     enabled: !!barbershopId && !!user?.id,
   });
 
   const { data: rewards = [], isLoading: loadingRewards } = useQuery({
     queryKey: ["loyaltyRewards", barbershopId],
-    queryFn: () => base44.entities.LoyaltyReward.filter({ 
-      barbershop_id: barbershopId,
-      is_active: true 
-    }),
+    queryFn: async () => {
+      const { data, error } = await supabase.from('loyalty_rewards').select('*').eq('barbershop_id', barbershopId).eq('is_active', true);
+      if (error) throw error;
+      return data || [];
+    },
     enabled: !!barbershopId,
   });
 
   const redeemMutation = useMutation({
     mutationFn: async (reward) => {
       // Create transaction
-      await base44.entities.LoyaltyTransaction.create({
+      const { error: txError } = await supabase.from('loyalty_transactions').insert({
         barbershop_id: barbershopId,
         client_id: user.id,
         reward_id: reward.id,
@@ -96,14 +105,18 @@ export default function LoyaltyRewards() {
         balance_after: customerLoyalty.points_balance - reward.points_required
       });
 
+      if (txError) throw txError;
+
       // Update customer loyalty
-      await base44.entities.CustomerLoyalty.update(customerLoyalty.id, {
+      const { error: loyError } = await supabase.from('customer_loyalty').update({
         points_balance: customerLoyalty.points_balance - reward.points_required,
         total_points_redeemed: (customerLoyalty.total_points_redeemed || 0) + reward.points_required
-      });
+      }).eq('id', customerLoyalty.id);
+
+      if (loyError) throw loyError;
     },
     onSuccess: () => {
-      queryClient.invalidateQueries(["customerLoyalty"]);
+      queryClient.invalidateQueries({ queryKey: ["customerLoyalty"] });
       toast.success("Recompensa resgatada com sucesso! 🎉");
       setRedeemingReward(null);
     },

@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from "react";
-import { base44 } from "@/api/base44Client";
+import { supabase } from "@/api/supabaseClient";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import { createPageUrl } from "@/utils";
@@ -83,44 +83,64 @@ export default function AdminVouchers() {
 
   const loadUser = async () => {
     try {
-      const currentUser = await base44.auth.me();
+      const { data: { user: currentUser }, error } = await supabase.auth.getUser();
+      if (error || !currentUser) {
+        window.location.href = '/login';
+        return;
+      }
       setUser(currentUser);
       
-      const barbershops = await base44.entities.Barbershop.filter({ owner_id: currentUser.id });
-      if (barbershops.length > 0) {
+      const { data: barbershops, error: bError } = await supabase.from('barbershops').select('*').eq('owner_id', currentUser.id);
+      if (!bError && barbershops && barbershops.length > 0) {
         setBarbershop(barbershops[0]);
       }
     } catch (error) {
-      base44.auth.redirectToLogin();
+      console.error('Erro ao carregar usuário:', error);
+      window.location.href = '/login';
     }
   };
 
   const { data: vouchers = [], isLoading } = useQuery({
     queryKey: ["vouchers", barbershop?.id],
-    queryFn: () => base44.entities.Voucher.filter({ barbershop_id: barbershop.id }),
+    queryFn: async () => {
+      const { data, error } = await supabase.from('vouchers').select('*').eq('barbershop_id', barbershop.id).order('created_at', { ascending: false });
+      if (error) throw error;
+      return data || [];
+    },
     enabled: !!barbershop?.id,
   });
 
   const { data: services = [] } = useQuery({
     queryKey: ["services", barbershop?.id],
-    queryFn: () => base44.entities.Service.filter({ barbershop_id: barbershop.id }),
+    queryFn: async () => {
+      const { data, error } = await supabase.from('services').select('*').eq('barbershop_id', barbershop.id).order('name');
+      if (error) throw error;
+      return data || [];
+    },
     enabled: !!barbershop?.id,
   });
 
   const { data: usages = [] } = useQuery({
     queryKey: ["voucherUsages", barbershop?.id],
-    queryFn: () => base44.entities.VoucherUsage.filter({ barbershop_id: barbershop.id }),
+    queryFn: async () => {
+      const { data, error } = await supabase.from('voucher_usages').select('*').eq('barbershop_id', barbershop.id).order('created_at', { ascending: false });
+      if (error) throw error;
+      return data || [];
+    },
     enabled: !!barbershop?.id,
   });
 
   const createMutation = useMutation({
-    mutationFn: (data) => base44.entities.Voucher.create({ 
-      ...data, 
-      barbershop_id: barbershop.id,
-      current_uses: 0
-    }),
+    mutationFn: async (data) => {
+      const { error } = await supabase.from('vouchers').insert({ 
+        ...data, 
+        barbershop_id: barbershop.id,
+        current_uses: 0
+      });
+      if (error) throw error;
+    },
     onSuccess: () => {
-      queryClient.invalidateQueries(["vouchers"]);
+      queryClient.invalidateQueries({ queryKey: ["vouchers"] });
       toast.success("Voucher criado!");
       closeDialog();
     },
@@ -128,9 +148,12 @@ export default function AdminVouchers() {
   });
 
   const updateMutation = useMutation({
-    mutationFn: ({ id, data }) => base44.entities.Voucher.update(id, data),
+    mutationFn: async ({ id, data }) => {
+      const { error } = await supabase.from('vouchers').update(data).eq('id', id);
+      if (error) throw error;
+    },
     onSuccess: () => {
-      queryClient.invalidateQueries(["vouchers"]);
+      queryClient.invalidateQueries({ queryKey: ["vouchers"] });
       toast.success("Voucher atualizado!");
       closeDialog();
     },
@@ -138,9 +161,12 @@ export default function AdminVouchers() {
   });
 
   const deleteMutation = useMutation({
-    mutationFn: (id) => base44.entities.Voucher.delete(id),
+    mutationFn: async (id) => {
+      const { error } = await supabase.from('vouchers').delete().eq('id', id);
+      if (error) throw error;
+    },
     onSuccess: () => {
-      queryClient.invalidateQueries(["vouchers"]);
+      queryClient.invalidateQueries({ queryKey: ["vouchers"] });
       toast.success("Voucher removido!");
       setDeletingVoucher(null);
     },

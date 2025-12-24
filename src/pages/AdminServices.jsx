@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from "react";
-import { base44 } from "@/api/base44Client";
+import { supabase } from "@/api/supabaseClient";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import {
   Plus,
@@ -94,39 +94,55 @@ export default function AdminServices() {
 
   const loadUser = async () => {
     try {
-      const currentUser = await base44.auth.me();
+      const { data: { user: currentUser }, error } = await supabase.auth.getUser();
+      if (error || !currentUser) {
+        window.location.href = '/login';
+        return;
+      }
       setUser(currentUser);
       
-      const barbershops = await base44.entities.Barbershop.filter({ owner_id: currentUser.id });
-      if (barbershops.length > 0) {
+      const { data: barbershops, error: bError } = await supabase.from('barbershops').select('*').eq('owner_id', currentUser.id);
+      if (!bError && barbershops && barbershops.length > 0) {
         setBarbershop(barbershops[0]);
       }
     } catch (error) {
-      base44.auth.redirectToLogin();
+      console.error('Erro ao carregar usuário:', error);
+      window.location.href = '/login';
     }
   };
 
   const { data: services = [], isLoading } = useQuery({
     queryKey: ["adminServices", barbershop?.id],
-    queryFn: () => base44.entities.Service.filter({ barbershop_id: barbershop.id }),
+    queryFn: async () => {
+      const { data, error } = await supabase.from('services').select('*').eq('barbershop_id', barbershop.id).order('name');
+      if (error) throw error;
+      return data || [];
+    },
     enabled: !!barbershop?.id,
   });
 
   const { data: packages = [], isLoading: loadingPackages } = useQuery({
     queryKey: ["adminPackages", barbershop?.id],
-    queryFn: () => base44.entities.ServicePackage.filter({ barbershop_id: barbershop.id }),
+    queryFn: async () => {
+      const { data, error } = await supabase.from('service_packages').select('*').eq('barbershop_id', barbershop.id).order('created_at');
+      if (error) throw error;
+      return data || [];
+    },
     enabled: !!barbershop?.id,
   });
 
   const createMutation = useMutation({
-    mutationFn: (data) => base44.entities.Service.create({ 
-      ...data, 
-      barbershop_id: barbershop.id,
-      price: parseFloat(data.price),
-      duration: parseInt(data.duration)
-    }),
+    mutationFn: async (data) => {
+      const { error } = await supabase.from('services').insert({ 
+        ...data, 
+        barbershop_id: barbershop.id,
+        price: parseFloat(data.price),
+        duration: parseInt(data.duration)
+      });
+      if (error) throw error;
+    },
     onSuccess: () => {
-      queryClient.invalidateQueries(["adminServices"]);
+      queryClient.invalidateQueries({ queryKey: ["adminServices"] });
       toast.success("Serviço adicionado!");
       closeDialog();
     },
@@ -134,13 +150,16 @@ export default function AdminServices() {
   });
 
   const updateMutation = useMutation({
-    mutationFn: ({ id, data }) => base44.entities.Service.update(id, {
-      ...data,
-      price: parseFloat(data.price),
-      duration: parseInt(data.duration)
-    }),
+    mutationFn: async ({ id, data }) => {
+      const { error } = await supabase.from('services').update({
+        ...data,
+        price: parseFloat(data.price),
+        duration: parseInt(data.duration)
+      }).eq('id', id);
+      if (error) throw error;
+    },
     onSuccess: () => {
-      queryClient.invalidateQueries(["adminServices"]);
+      queryClient.invalidateQueries({ queryKey: ["adminServices"] });
       toast.success("Serviço atualizado!");
       closeDialog();
     },
@@ -148,9 +167,9 @@ export default function AdminServices() {
   });
 
   const deleteMutation = useMutation({
-    mutationFn: (id) => base44.entities.Service.delete(id),
+    mutationFn: async (id) => { const { error } = await supabase.from('services').delete().eq('id', id); if (error) throw error; },
     onSuccess: () => {
-      queryClient.invalidateQueries(["adminServices"]);
+      queryClient.invalidateQueries({ queryKey: ["adminServices"] });
       toast.success("Serviço removido!");
       setDeletingService(null);
     },
@@ -163,7 +182,7 @@ export default function AdminServices() {
       const originalPrice = selectedServices.reduce((sum, s) => sum + s.price, 0);
       const totalDuration = selectedServices.reduce((sum, s) => sum + s.duration, 0);
       
-      return base44.entities.ServicePackage.create({
+      return supabase.from('service_packages').insert({
         ...data,
         barbershop_id: barbershop.id,
         original_price: originalPrice,
@@ -185,12 +204,12 @@ export default function AdminServices() {
       const originalPrice = selectedServices.reduce((sum, s) => sum + s.price, 0);
       const totalDuration = selectedServices.reduce((sum, s) => sum + s.duration, 0);
       
-      return base44.entities.ServicePackage.update(id, {
+      return supabase.from('service_packages').update({
         ...data,
         original_price: originalPrice,
         package_price: parseFloat(data.package_price),
         total_duration: totalDuration
-      });
+      }).eq('id', id);
     },
     onSuccess: () => {
       queryClient.invalidateQueries(["adminPackages"]);
@@ -201,7 +220,7 @@ export default function AdminServices() {
   });
 
   const deletePackageMutation = useMutation({
-    mutationFn: (id) => base44.entities.ServicePackage.delete(id),
+    mutationFn: async (id) => { const { error } = await supabase.from('service_packages').delete().eq('id', id); if (error) throw error; },
     onSuccess: () => {
       queryClient.invalidateQueries(["adminPackages"]);
       toast.success("Pacote removido!");

@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from "react";
-import { base44 } from "@/api/base44Client";
+import { supabase } from "@/api/supabaseClient";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import {
   Plus,
@@ -66,7 +66,6 @@ const emptyBarber = {
   specialties: [],
   services_ids: [],
   working_hours: {},
-  commission_percentage: 50,
   is_active: true
 };
 
@@ -80,6 +79,7 @@ export default function AdminBarbers() {
   const [formData, setFormData] = useState(emptyBarber);
   const [newSpecialty, setNewSpecialty] = useState("");
   const [activeTab, setActiveTab] = useState("info");
+  const [uploadingImage, setUploadingImage] = useState(false);
 
   useEffect(() => {
     loadUser();
@@ -87,69 +87,236 @@ export default function AdminBarbers() {
 
   const loadUser = async () => {
     try {
-      const currentUser = await base44.auth.me();
-      setUser(currentUser);
+      // Busca usuário autenticado
+      const { data: { user: currentUser }, error: userError } = await supabase.auth.getUser();
       
-      const barbershops = await base44.entities.Barbershop.filter({ owner_id: currentUser.id });
-      if (barbershops.length > 0) {
-        setBarbershop(barbershops[0]);
+      if (userError || !currentUser) {
+        window.location.href = '/login';
+        return;
+      }
+
+      // Busca dados do usuário
+      const { data: userData, error: userDataError } = await supabase
+        .from('users')
+        .select('*')
+        .eq('id', currentUser.id)
+        .single();
+
+      if (userDataError) throw userDataError;
+      setUser(userData);
+
+      // Busca barbearias do usuário
+      const { data: shops, error: shopsError } = await supabase
+        .from('barbershops')
+        .select('*')
+        .eq('owner_id', currentUser.id)
+        .eq('is_active', true);
+
+      if (shopsError) throw shopsError;
+
+      if (shops && shops.length > 0) {
+        setBarbershop(shops[0]);
       }
     } catch (error) {
-      base44.auth.redirectToLogin();
+      console.error('Erro ao carregar usuário:', error);
+      toast.error('Erro ao carregar dados');
+      window.location.href = '/login';
     }
   };
 
+  // Query para buscar barbeiros
   const { data: barbers = [], isLoading } = useQuery({
     queryKey: ["adminBarbers", barbershop?.id],
-    queryFn: () => base44.entities.Barber.filter({ barbershop_id: barbershop.id }),
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from('barbers')
+        .select('*')
+        .eq('barbershop_id', barbershop.id)
+        .order('name');
+
+      if (error) throw error;
+      return data || [];
+    },
     enabled: !!barbershop?.id,
   });
 
+  // Query para buscar serviços
   const { data: services = [] } = useQuery({
     queryKey: ["services", barbershop?.id],
-    queryFn: () => base44.entities.Service.filter({ barbershop_id: barbershop.id }),
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from('services')
+        .select('*')
+        .eq('barbershop_id', barbershop.id)
+        .eq('is_active', true)
+        .order('name');
+
+      if (error) throw error;
+      return data || [];
+    },
     enabled: !!barbershop?.id,
   });
 
+  // Query para buscar agendamentos (para estatísticas)
   const { data: appointments = [] } = useQuery({
     queryKey: ["appointments", barbershop?.id],
-    queryFn: () => base44.entities.Appointment.filter({ barbershop_id: barbershop.id }),
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from('appointments')
+        .select(`
+          id,
+          barber_id,
+          status,
+          price,
+          service:services(price)
+        `)
+        .eq('barbershop_id', barbershop.id)
+        .eq('status', 'completed');
+
+      if (error) throw error;
+      return data || [];
+    },
     enabled: !!barbershop?.id,
   });
 
+  // Mutation para criar barbeiro
   const createMutation = useMutation({
-    mutationFn: (data) => base44.entities.Barber.create({ ...data, barbershop_id: barbershop.id }),
+    mutationFn: async (data) => {
+      // 1. Cria o barbeiro
+      // cast response to any to avoid incorrect 'void' typing from Supabase client
+      const insertRes = /** @type {any} */ (await supabase
+        .from('barbers')
+        .insert({
+          barbershop_id: barbershop.id,
+          name: data.name,
+          bio: data.bio,
+          phone: data.phone,
+          email: data.email,
+          specialties: data.specialties,
+          working_hours: data.working_hours,
+          is_active: data.is_active
+        })
+        .select()
+        .single());
+
+      const barber = insertRes?.data;
+      const barberError = insertRes?.error;
+
+      if (barberError) throw barberError;
+
+      // 2. Cria os relacionamentos barber_services
+      if (data.services_ids && data.services_ids.length > 0) {
+        const barberServices = data.services_ids.map(serviceId => ({
+          barber_id: barber.id,
+          service_id: serviceId,
+          is_active: true
+        }));
+
+        const { error: servicesError } = await supabase
+          .from('barber_services')
+          .insert(barberServices);
+
+        if (servicesError) throw servicesError;
+      }
+
+      return barber;
+    },
     onSuccess: () => {
-      queryClient.invalidateQueries(["adminBarbers"]);
+      queryClient.invalidateQueries({ queryKey: ["adminBarbers"] });
       toast.success("Barbeiro adicionado!");
       closeDialog();
     },
-    onError: () => toast.error("Erro ao adicionar barbeiro"),
+    onError: (error) => {
+      console.error('Erro ao criar barbeiro:', error);
+      toast.error("Erro ao adicionar barbeiro");
+    },
   });
 
+  // Mutation para atualizar barbeiro
   const updateMutation = useMutation({
-    mutationFn: ({ id, data }) => base44.entities.Barber.update(id, data),
+    mutationFn: async ({ id, data }) => {
+      // 1. Atualiza o barbeiro
+      const { error: barberError } = await supabase
+        .from('barbers')
+        .update({
+          name: data.name,
+          bio: data.bio,
+          phone: data.phone,
+          email: data.email,
+          specialties: data.specialties,
+          working_hours: data.working_hours,
+          is_active: data.is_active
+        })
+        .eq('id', id);
+
+      if (barberError) throw barberError;
+
+      // 2. Atualiza os serviços (deleta todos e recria)
+      const { error: deleteError } = await supabase
+        .from('barber_services')
+        .delete()
+        .eq('barber_id', id);
+
+      if (deleteError) throw deleteError;
+
+      if (data.services_ids && data.services_ids.length > 0) {
+        const barberServices = data.services_ids.map(serviceId => ({
+          barber_id: id,
+          service_id: serviceId,
+          is_active: true
+        }));
+
+        const { error: servicesError } = await supabase
+          .from('barber_services')
+          .insert(barberServices);
+
+        if (servicesError) throw servicesError;
+      }
+    },
     onSuccess: () => {
-      queryClient.invalidateQueries(["adminBarbers"]);
+      queryClient.invalidateQueries({ queryKey: ["adminBarbers"] });
       toast.success("Barbeiro atualizado!");
       closeDialog();
     },
-    onError: () => toast.error("Erro ao atualizar barbeiro"),
+    onError: (error) => {
+      console.error('Erro ao atualizar barbeiro:', error);
+      toast.error("Erro ao atualizar barbeiro");
+    },
   });
 
+  // Mutation para deletar barbeiro
   const deleteMutation = useMutation({
-    mutationFn: (id) => base44.entities.Barber.delete(id),
+    mutationFn: async (id) => {
+      const { error } = await supabase
+        .from('barbers')
+        .delete()
+        .eq('id', id);
+
+      if (error) throw error;
+    },
     onSuccess: () => {
-      queryClient.invalidateQueries(["adminBarbers"]);
+      queryClient.invalidateQueries({ queryKey: ["adminBarbers"] });
       toast.success("Barbeiro removido!");
       setDeletingBarber(null);
     },
-    onError: () => toast.error("Erro ao remover barbeiro"),
+    onError: (error) => {
+      console.error('Erro ao deletar barbeiro:', error);
+      toast.error("Erro ao remover barbeiro");
+    },
   });
 
-  const openDialog = (barber = null) => {
+  const openDialog = async (barber = null) => {
     if (barber) {
       setEditingBarber(barber);
+      
+      // Busca os serviços vinculados ao barbeiro
+      const { data: barberServices } = await supabase
+        .from('barber_services')
+        .select('service_id')
+        .eq('barber_id', barber.id);
+
+      const serviceIds = barberServices?.map(bs => bs.service_id) || [];
+
       setFormData({
         name: barber.name || "",
         photo_url: barber.photo_url || "",
@@ -157,9 +324,8 @@ export default function AdminBarbers() {
         phone: barber.phone || "",
         email: barber.email || "",
         specialties: barber.specialties || [],
-        services_ids: barber.services_ids || [],
+        services_ids: serviceIds,
         working_hours: barber.working_hours || {},
-        commission_percentage: barber.commission_percentage || 50,
         is_active: barber.is_active !== false
       });
     } else {
@@ -195,12 +361,44 @@ export default function AdminBarbers() {
     const file = e.target.files?.[0];
     if (!file) return;
 
+    // Valida tipo de arquivo
+    if (!file.type.startsWith('image/')) {
+      toast.error('Por favor, selecione uma imagem válida');
+      return;
+    }
+
+    // Valida tamanho (máx 5MB)
+    if (file.size > 5 * 1024 * 1024) {
+      toast.error('A imagem deve ter no máximo 5MB');
+      return;
+    }
+
+    setUploadingImage(true);
+
     try {
-      const { file_url } = await base44.integrations.Core.UploadFile({ file });
-      setFormData(prev => ({ ...prev, photo_url: file_url }));
+      const fileExt = file.name.split('.').pop();
+      const fileName = `${Math.random()}.${fileExt}`;
+      const filePath = `barbers/${fileName}`;
+
+      // Upload para o Supabase Storage
+      const { error: uploadError } = await supabase.storage
+        .from('avatars')
+        .upload(filePath, file);
+
+      if (uploadError) throw uploadError;
+
+      // Pega a URL pública
+      const { data: { publicUrl } } = supabase.storage
+        .from('avatars')
+        .getPublicUrl(filePath);
+
+      setFormData(prev => ({ ...prev, photo_url: publicUrl }));
       toast.success("Imagem carregada!");
     } catch (error) {
+      console.error('Erro ao fazer upload:', error);
       toast.error("Erro ao carregar imagem");
+    } finally {
+      setUploadingImage(false);
     }
   };
 
@@ -244,8 +442,12 @@ export default function AdminBarbers() {
   };
 
   const getBarberStats = (barberId) => {
-    const barberAppointments = appointments.filter(apt => apt.barber_id === barberId && apt.status === "completed");
-    const revenue = barberAppointments.reduce((sum, apt) => sum + (apt.service_price || 0), 0);
+    const barberAppointments = appointments.filter(apt => apt.barber_id === barberId);
+    const revenue = barberAppointments.reduce((sum, apt) => {
+      const price = apt.price || apt.service?.price || 0;
+      return sum + Number(price);
+    }, 0);
+    
     return {
       appointments: barberAppointments.length,
       revenue
@@ -422,11 +624,16 @@ export default function AdminBarbers() {
                       </AvatarFallback>
                     </Avatar>
                     <label className="absolute bottom-0 right-0 w-8 h-8 rounded-full bg-[#C9A227] flex items-center justify-center cursor-pointer hover:bg-[#E8D48A]">
-                      <Camera className="w-4 h-4 text-[#0A0A0B]" />
+                      {uploadingImage ? (
+                        <Loader2 className="w-4 h-4 text-[#0A0A0B] animate-spin" />
+                      ) : (
+                        <Camera className="w-4 h-4 text-[#0A0A0B]" />
+                      )}
                       <input
                         type="file"
                         accept="image/*"
                         onChange={handleImageUpload}
+                        disabled={uploadingImage}
                         className="hidden"
                       />
                     </label>
@@ -478,19 +685,6 @@ export default function AdminBarbers() {
                       className="mt-1"
                     />
                   </div>
-                </div>
-
-                <div>
-                  <Label htmlFor="commission">Comissão (%)</Label>
-                  <Input
-                    id="commission"
-                    type="number"
-                    min="0"
-                    max="100"
-                    value={formData.commission_percentage}
-                    onChange={(e) => setFormData(prev => ({ ...prev, commission_percentage: parseInt(e.target.value) }))}
-                    className="mt-1"
-                  />
                 </div>
 
                 <div>

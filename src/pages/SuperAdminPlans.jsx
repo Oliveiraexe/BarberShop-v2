@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from "react";
-import { base44 } from "@/api/base44Client";
+import { supabase } from "@/api/supabaseClient";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import {
   Package,
@@ -71,34 +71,58 @@ export default function SuperAdminPlans() {
 
   const loadUser = async () => {
     try {
-      const currentUser = await base44.auth.me();
-      setUser(currentUser);
-      
-      if (!currentUser.is_super_admin) {
+      const { data: { user: authUser }, error: authError } = await supabase.auth.getUser();
+      if (authError || !authUser) {
+        window.location.href = `/login?next=${window.location.pathname}`;
+        return;
+      }
+      const { data: profile, error: profileError } = await supabase.from('users').select('*').eq('id', authUser.id).single();
+      if (profileError) throw profileError;
+      if (!profile.is_super_admin) {
         toast.error("Acesso negado");
         window.location.href = "/";
+        return;
       }
+      setUser({ ...authUser, ...profile });
     } catch (error) {
-      base44.auth.redirectToLogin();
+      window.location.href = `/login?next=${window.location.pathname}`;
     }
   };
 
   const { data: plans = [], isLoading } = useQuery({
     queryKey: ["subscriptionPlans"],
-    queryFn: () => base44.entities.SubscriptionPlan.list("display_order"),
+    queryFn: async () => {
+      const { data, error } = await supabase.from('subscription_plans').select('*').order('name', { ascending: true });
+      if (error) throw error;
+      return data || [];
+    },
     enabled: !!user?.is_super_admin,
   });
 
   const { data: barbershops = [] } = useQuery({
     queryKey: ["allBarbershops"],
-    queryFn: () => base44.entities.Barbershop.list(),
+    queryFn: async () => {
+      const { data, error } = await supabase.from('barbershops').select('*');
+      if (error) throw error;
+      return data || [];
+    },
     enabled: !!user?.is_super_admin,
   });
 
   const createMutation = useMutation({
-    mutationFn: (data) => base44.entities.SubscriptionPlan.create(data),
+    /** @param {{name: string, price_monthly?: number, monthly_price?: number, price_yearly?: number, is_active?: boolean, slug?: string, description?: string, features?: any[], limits?: any, is_featured?: boolean, display_order?: number}} data */
+    mutationFn: async (data) => {
+      const payload = {
+        name: data.name,
+        monthly_price: data.price_monthly || data.monthly_price || 0,
+        is_active: data.is_active !== undefined ? data.is_active : true
+      };
+      const { data: created, error } = await supabase.from('subscription_plans').insert(payload).select().single();
+      if (error) throw error;
+      return created;
+    },
     onSuccess: () => {
-      queryClient.invalidateQueries(["subscriptionPlans"]);
+      queryClient.invalidateQueries({ queryKey: ["subscriptionPlans"] });
       toast.success("Plano criado com sucesso!");
       setDialogOpen(false);
       setFormData(emptyPlan);
@@ -107,9 +131,19 @@ export default function SuperAdminPlans() {
   });
 
   const updateMutation = useMutation({
-    mutationFn: ({ id, data }) => base44.entities.SubscriptionPlan.update(id, data),
+    /** @param {{id: string|number, data: {name: string, price_monthly?: number, monthly_price?: number, price_yearly?: number, is_active?: boolean}}} param */
+    mutationFn: async ({ id, data }) => {
+      const payload = {
+        name: data.name,
+        monthly_price: data.price_monthly || data.monthly_price || 0,
+        is_active: data.is_active !== undefined ? data.is_active : true
+      };
+      const { data: updated, error } = await supabase.from('subscription_plans').update(payload).eq('id', id).select().single();
+      if (error) throw error;
+      return updated;
+    },
     onSuccess: () => {
-      queryClient.invalidateQueries(["subscriptionPlans"]);
+      queryClient.invalidateQueries({ queryKey: ["subscriptionPlans"] });
       toast.success("Plano atualizado com sucesso!");
       setDialogOpen(false);
       setEditingPlan(null);
@@ -119,9 +153,13 @@ export default function SuperAdminPlans() {
   });
 
   const deleteMutation = useMutation({
-    mutationFn: (id) => base44.entities.SubscriptionPlan.delete(id),
+    /** @param {string|number} id */
+    mutationFn: async (id) => {
+      const { error } = await supabase.from('subscription_plans').delete().eq('id', id);
+      if (error) throw error;
+    },
     onSuccess: () => {
-      queryClient.invalidateQueries(["subscriptionPlans"]);
+      queryClient.invalidateQueries({ queryKey: ["subscriptionPlans"] });
       toast.success("Plano removido com sucesso!");
       setDeletingPlan(null);
     },

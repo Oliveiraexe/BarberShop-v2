@@ -1,5 +1,6 @@
 import React, { useState } from "react";
-import { base44 } from "@/api/base44Client";
+import { supabase } from "@/api/supabaseClient";
+import { InvokeLLM } from "@/api/integrations";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -34,15 +35,19 @@ export default function SmartBooking({
         format(addDays(new Date(), i), "yyyy-MM-dd")
       );
 
-      const appointments = await base44.entities.Appointment.filter({
-        barbershop_id: barbershopId,
-        status: ["confirmed", "pending"]
-      });
+      const { data: appointments = [], error: aptError } = await supabase
+        .from('appointments')
+        .select('*')
+        .eq('barbershop_id', barbershopId)
+        .in('status', ['confirmed', 'pending']);
+      if (aptError) throw aptError;
 
-      const barbers = await base44.entities.Barber.filter({
-        barbershop_id: barbershopId,
-        is_active: true
-      });
+      const { data: barbers = [], error: barbersError } = await supabase
+        .from('barbers')
+        .select('*')
+        .eq('barbershop_id', barbershopId)
+        .eq('is_active', true);
+      if (barbersError) throw barbersError;
 
       // Agrupar agendamentos por dia
       const appointmentsByDay = {};
@@ -53,7 +58,7 @@ export default function SmartBooking({
         appointmentsByDay[apt.date].push(apt);
       });
 
-      const response = await base44.integrations.Core.InvokeLLM({
+      const response = await InvokeLLM({
         prompt: `Analise os horários disponíveis e sugira os 5 MELHORES slots para agendamento:
 
 CONTEXTO:

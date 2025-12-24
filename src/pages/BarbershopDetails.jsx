@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from "react";
-import { base44 } from "@/api/base44Client";
+import { supabase } from "@/api/supabaseClient";
 import { Link } from "react-router-dom";
 import { createPageUrl } from "@/utils";
 import { useQuery } from "@tanstack/react-query";
@@ -35,39 +35,76 @@ export default function BarbershopDetails() {
 
   const loadUser = async () => {
     try {
-      const currentUser = await base44.auth.me();
+      const { data: { user: currentUser }, error } = await supabase.auth.getUser();
+      if (error || !currentUser) {
+        setUser(null);
+        return;
+      }
       setUser(currentUser);
     } catch (error) {
+      console.error('Erro ao obter usuário:', error);
       setUser(null);
     }
-  };
+  }; 
   const urlParams = new URLSearchParams(window.location.search);
   const barbershopId = urlParams.get("id");
 
   const { data: barbershop, isLoading: loadingBarbershop } = useQuery({
     queryKey: ["barbershop", barbershopId],
     queryFn: async () => {
-      const results = await base44.entities.Barbershop.filter({ id: barbershopId });
-      return results[0];
+      const { data, error } = await supabase
+        .from('barbershops')
+        .select('*')
+        .eq('id', barbershopId)
+        .single();
+      if (error) throw error;
+      return data;
     },
     enabled: !!barbershopId,
   });
 
   const { data: barbers = [], isLoading: loadingBarbers } = useQuery({
     queryKey: ["barbers", barbershopId],
-    queryFn: () => base44.entities.Barber.filter({ barbershop_id: barbershopId, is_active: true }),
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from('barbers')
+        .select('*')
+        .eq('barbershop_id', barbershopId)
+        .eq('is_active', true)
+        .order('name');
+      if (error) throw error;
+      return data || [];
+    },
     enabled: !!barbershopId,
   });
 
   const { data: services = [], isLoading: loadingServices } = useQuery({
     queryKey: ["services", barbershopId],
-    queryFn: () => base44.entities.Service.filter({ barbershop_id: barbershopId, is_active: true }),
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from('services')
+        .select('*')
+        .eq('barbershop_id', barbershopId)
+        .eq('is_active', true)
+        .order('name');
+      if (error) throw error;
+      return data || [];
+    },
     enabled: !!barbershopId,
   });
 
   const { data: packages = [] } = useQuery({
     queryKey: ["packages", barbershopId],
-    queryFn: () => base44.entities.ServicePackage.filter({ barbershop_id: barbershopId, is_active: true }),
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from('service_packages')
+        .select('*')
+        .eq('barbershop_id', barbershopId)
+        .eq('is_active', true)
+        .order('name');
+      if (error) throw error;
+      return data || [];
+    },
     enabled: !!barbershopId,
   });
 
@@ -81,7 +118,16 @@ export default function BarbershopDetails() {
 
   const { data: reviews = [] } = useQuery({
     queryKey: ["reviews", barbershopId],
-    queryFn: () => base44.entities.Review.filter({ barbershop_id: barbershopId }, "-created_date", 10),
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from('reviews')
+        .select('*')
+        .eq('barbershop_id', barbershopId)
+        .order('created_date', { ascending: false })
+        .limit(10);
+      if (error) throw error;
+      return data || [];
+    },
     enabled: !!barbershopId,
   });
 
@@ -372,11 +418,9 @@ function LoyaltyProgramBanner({ barbershopId }) {
   const { data: program } = useQuery({
     queryKey: ["loyaltyProgramBanner", barbershopId],
     queryFn: async () => {
-      const programs = await base44.entities.LoyaltyProgram.filter({ 
-        barbershop_id: barbershopId,
-        enabled: true
-      });
-      return programs.length > 0 ? programs[0] : null;
+      const { data, error } = await supabase.from('loyalty_programs').select('*').eq('barbershop_id', barbershopId).limit(1).single();
+      if (error) return null;
+      return data || null;
     },
     enabled: !!barbershopId,
   });

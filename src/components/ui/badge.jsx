@@ -23,9 +23,14 @@ const badgeVariants = cva(
   }
 )
 
+/**
+ * @typedef {'default'|'secondary'|'destructive'|'outline'} BadgeVariant
+ * @typedef {{className?: any, variant?: BadgeVariant} & import('react').HTMLAttributes<HTMLDivElement>} BadgeProps
+ * @param {BadgeProps} props
+ */
 function Badge({
   className,
-  variant,
+  variant = "default",
   ...props
 }) {
   return (<div className={cn(badgeVariants({ variant }), className)} {...props} />);

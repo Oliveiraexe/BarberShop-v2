@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { base44 } from "@/api/base44Client";
+import { supabase } from "@/api/supabaseClient";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -32,19 +32,21 @@ export default function WaitlistFeature({
     setIsJoining(true);
     
     try {
-      await base44.entities.Appointment.create({
+      const payload = {
         barbershop_id: barbershopId,
-        client_id: userId,
+        barber_id: null,
+        user_id: userId,
         service_id: serviceId,
-        service_name: serviceName,
-        date: preferredDate,
-        time: preferredTime,
+        start_time: `${preferredDate}T${preferredTime}:00Z`,
+        end_time: `${preferredDate}T${preferredTime}:00Z`,
         status: "waitlist",
-        notes: "Lista de espera - aguardando vaga"
-      });
+        notes: "Lista de espera - aguardando vaga",
+      };
+      const { error } = await supabase.from('appointments').insert(payload);
+      if (error) throw error;
 
       toast.success("✅ Você entrou na lista de espera! Notificaremos quando houver vaga.");
-      queryClient.invalidateQueries(["appointments"]);
+      queryClient.invalidateQueries({ queryKey: ["appointments"] });
     } catch (error) {
       toast.error("Erro ao entrar na lista de espera");
     } finally {

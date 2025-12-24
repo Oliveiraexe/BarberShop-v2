@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from "react";
-import { base44 } from "@/api/base44Client";
+import { supabase } from "@/api/supabaseClient";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import { createPageUrl } from "@/utils";
@@ -48,24 +48,43 @@ function WhatsAppConfiguration({ barbershopId }) {
   const { data: whatsappConfig } = useQuery({
     queryKey: ["whatsappConfig", barbershopId],
     queryFn: async () => {
-      const result = await base44.entities.WhatsAppConfig.filter({ barbershop_id: barbershopId });
-      if (result.length > 0) {
-        setConfig(result[0]);
-        return result[0];
+      const { data, error } = await supabase
+        .from('whatsapp_config')
+        .select('*')
+        .eq('barbershop_id', barbershopId)
+        .limit(1);
+      if (error) throw error;
+      if (data && data.length > 0) {
+        setConfig(data[0]);
+        return data[0];
       }
       return null;
     },
   });
 
   const saveMutation = useMutation({
+    /** @param {{enabled?: boolean, provider?: string, phone_number_id?: string, business_account_id?: string, api_key?: string, api_secret?: string, from_number?: string}} data */
     mutationFn: async (data) => {
       if (whatsappConfig) {
-        return base44.entities.WhatsAppConfig.update(whatsappConfig.id, data);
+        const { data: updated, error } = await supabase
+          .from('whatsapp_config')
+          .update(data)
+          .eq('id', whatsappConfig.id)
+          .select()
+          .single();
+        if (error) throw error;
+        return updated;
       }
-      return base44.entities.WhatsAppConfig.create({ ...data, barbershop_id: barbershopId });
+      const { data: created, error } = await supabase
+        .from('whatsapp_config')
+        .insert({ ...data, barbershop_id: barbershopId })
+        .select()
+        .single();
+      if (error) throw error;
+      return created;
     },
     onSuccess: () => {
-      queryClient.invalidateQueries(["whatsappConfig"]);
+      queryClient.invalidateQueries({ queryKey: ["whatsappConfig"] });
       toast.success("Configuração salva!");
     },
   });
@@ -306,25 +325,39 @@ export default function AdminNotifications() {
 
   const loadUser = async () => {
     try {
-      const currentUser = await base44.auth.me();
+      const { data: { user: currentUser }, error: userError } = await supabase.auth.getUser();
+      if (userError || !currentUser) {
+        window.location.href = '/login';
+        return;
+      }
       setUser(currentUser);
       
-      const barbershops = await base44.entities.Barbershop.filter({ owner_id: currentUser.id });
-      if (barbershops.length > 0) {
-        setBarbershop(barbershops[0]);
-      }
+      const { data: shops, error: shopsError } = await supabase
+        .from('barbershops')
+        .select('*')
+        .eq('owner_id', currentUser.id)
+        .eq('is_active', true);
+      if (shopsError) throw shopsError;
+      if (shops && shops.length > 0) setBarbershop(shops[0]);
     } catch (error) {
-      base44.auth.redirectToLogin();
+      console.error('Erro ao carregar usuário:', error);
+      toast.error('Erro ao carregar dados');
+      window.location.href = '/login';
     }
   };
 
   const { data: notificationSettings, isLoading } = useQuery({
     queryKey: ["notificationSettings", barbershop?.id],
     queryFn: async () => {
-      const result = await base44.entities.NotificationSettings.filter({ barbershop_id: barbershop.id });
-      if (result.length > 0) {
-        setSettings(result[0]);
-        return result[0];
+      const { data, error } = await supabase
+        .from('notification_settings')
+        .select('*')
+        .eq('barbershop_id', barbershop.id)
+        .limit(1);
+      if (error) throw error;
+      if (data && data.length > 0) {
+        setSettings(data[0]);
+        return data[0];
       }
       return null;
     },
@@ -333,20 +366,43 @@ export default function AdminNotifications() {
 
   const { data: logs = [] } = useQuery({
     queryKey: ["notificationLogs", barbershop?.id],
-    queryFn: () => base44.entities.NotificationLog.filter({ barbershop_id: barbershop.id }, "-created_date", 50),
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from('notification_log')
+        .select('*')
+        .eq('barbershop_id', barbershop.id)
+        .order('created_date', { ascending: false })
+        .limit(50);
+      if (error) throw error;
+      return data || [];
+    },
     enabled: !!barbershop?.id,
   });
 
   const saveMutation = useMutation({
+    /** @param {{email_enabled?: boolean, sms_enabled?: boolean, whatsapp_enabled?: boolean, push_enabled?: boolean, client_booking_confirmation?: boolean, client_reminder_24h?: boolean, client_reminder_3h?: boolean, staff_booking_notification?: boolean, admin_cancellation?: boolean}} data */
     mutationFn: async (data) => {
       if (notificationSettings) {
-        return base44.entities.NotificationSettings.update(notificationSettings.id, data);
+        const { data: updated, error } = await supabase
+          .from('notification_settings')
+          .update(data)
+          .eq('id', notificationSettings.id)
+          .select()
+          .single();
+        if (error) throw error;
+        return updated;
       } else {
-        return base44.entities.NotificationSettings.create({ ...data, barbershop_id: barbershop.id });
+        const { data: created, error } = await supabase
+          .from('notification_settings')
+          .insert({ ...data, barbershop_id: barbershop.id })
+          .select()
+          .single();
+        if (error) throw error;
+        return created;
       }
     },
     onSuccess: () => {
-      queryClient.invalidateQueries(["notificationSettings"]);
+      queryClient.invalidateQueries({ queryKey: ["notificationSettings"] });
       toast.success("Configurações salvas!");
     },
     onError: () => toast.error("Erro ao salvar configurações"),

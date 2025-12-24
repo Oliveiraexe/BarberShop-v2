@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from "react";
-import { base44 } from "@/api/base44Client";
+import { supabase } from "@/api/supabaseClient";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import { createPageUrl } from "@/utils";
@@ -32,40 +32,64 @@ export default function SuperAdminPaymentSettings() {
 
   const loadUser = async () => {
     try {
-      const currentUser = await base44.auth.me();
-      if (!currentUser.is_super_admin) {
+      const { data: { user: authUser }, error: authError } = await supabase.auth.getUser();
+      if (authError || !authUser) {
+        window.location.href = `/login?next=${window.location.pathname}`;
+        return;
+      }
+      const { data: profile, error: profileError } = await supabase.from('users').select('*').eq('id', authUser.id).single();
+      if (profileError) throw profileError;
+      if (!profile.is_super_admin) {
         toast.error("Acesso negado");
         window.location.href = "/";
         return;
       }
-      setUser(currentUser);
+      setUser({ ...authUser, ...profile });
     } catch (error) {
-      base44.auth.redirectToLogin();
+      window.location.href = `/login?next=${window.location.pathname}`;
     }
   };
 
   const { data: paymentConfig, isLoading } = useQuery({
     queryKey: ["paymentConfig"],
     queryFn: async () => {
-      const configs = await base44.entities.PaymentConfig.list();
-      if (configs.length > 0) {
-        setConfig(configs[0]);
-        return configs[0];
-      }
-      return null;
+      const { data, error } = await supabase.from('payment_config').select('*').limit(1).single();
+      if (error) return null;
+      setConfig({
+        stripe_enabled: Boolean(data?.stripe_enabled),
+        stripe_publishable_key: data?.stripe_publishable_key || "",
+        stripe_secret_key: data?.stripe_key || "",
+        boleto_enabled: Boolean(data?.boleto_enabled),
+        boleto_provider: data?.boleto_provider || "manual",
+        boleto_api_key: data?.boleto_api_key || ""
+      });
+      return data || null;
     },
     enabled: !!user,
   });
 
   const saveMutation = useMutation({
+    /** @param {{stripe_secret_key?: string, stripe_key?: string, stripe_publishable_key?: string, stripe_enabled?: boolean, boleto_enabled?: boolean, boleto_provider?: string, boleto_api_key?: string}} data */
     mutationFn: async (data) => {
+      const payload = {
+        stripe_key: data.stripe_secret_key || data.stripe_key,
+        stripe_publishable_key: data.stripe_publishable_key,
+        stripe_enabled: Boolean(data.stripe_enabled),
+        boleto_enabled: Boolean(data.boleto_enabled),
+        boleto_provider: data.boleto_provider,
+        boleto_api_key: data.boleto_api_key
+      };
       if (paymentConfig) {
-        return base44.entities.PaymentConfig.update(paymentConfig.id, data);
+        const { error } = await supabase.from('payment_config').update(payload).eq('id', paymentConfig.id);
+        if (error) throw error;
+        return;
       }
-      return base44.entities.PaymentConfig.create(data);
+      const { error } = await supabase.from('payment_config').insert(payload);
+      if (error) throw error;
+      return;
     },
     onSuccess: () => {
-      queryClient.invalidateQueries(["paymentConfig"]);
+      queryClient.invalidateQueries({ queryKey: ["paymentConfig"] });
       toast.success("Configurações salvas com sucesso!");
     },
   });

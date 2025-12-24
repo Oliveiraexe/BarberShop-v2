@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from "react";
-import { base44 } from "@/api/base44Client";
+import { supabase } from "@/api/supabaseClient";
+import { UploadFile } from "@/api/integrations";
 import {
   Building2,
   Camera,
@@ -70,12 +71,22 @@ export default function AdminProfile() {
 
   const loadUser = async () => {
     try {
-      const currentUser = await base44.auth.me();
+      const { data: { user: currentUser }, error: userError } = await supabase.auth.getUser();
+      if (userError || !currentUser) {
+        window.location.href = '/login';
+        return;
+      }
       setUser(currentUser);
-      
-      const barbershops = await base44.entities.Barbershop.filter({ owner_id: currentUser.id });
-      if (barbershops.length > 0) {
-        const shop = barbershops[0];
+
+      const { data: shops, error: shopsError } = await supabase
+        .from('barbershops')
+        .select('*')
+        .eq('owner_id', currentUser.id);
+
+      if (shopsError) throw shopsError;
+
+      if (shops && shops.length > 0) {
+        const shop = shops[0];
         setBarbershop(shop);
         setFormData({
           name: shop.name || "",
@@ -94,7 +105,9 @@ export default function AdminProfile() {
         }
       }
     } catch (error) {
-      base44.auth.redirectToLogin();
+      console.error('Erro ao carregar usuário:', error);
+      toast.error('Erro ao carregar dados');
+      window.location.href = '/login';
     } finally {
       setIsLoading(false);
     }
@@ -109,10 +122,11 @@ export default function AdminProfile() {
     else setUploadingCover(true);
 
     try {
-      const { file_url } = await base44.integrations.Core.UploadFile({ file });
+      const { file_url } = await UploadFile({ file });
       setFormData(prev => ({ ...prev, [field]: file_url }));
       toast.success("Imagem carregada!");
     } catch (error) {
+      console.error('Upload error', error);
       toast.error("Erro ao carregar imagem");
     } finally {
       if (isLogo) setUploadingLogo(false);
@@ -128,13 +142,20 @@ export default function AdminProfile() {
 
     setIsSaving(true);
     try {
-      await base44.entities.Barbershop.update(barbershop.id, {
-        ...formData,
-        opening_hours: hours
-      });
+      const { data, error } = await supabase
+        .from('barbershops')
+        .update({
+          ...formData,
+          opening_hours: hours
+        })
+        .eq('id', barbershop.id);
+
+      if (error) throw error;
+
       toast.success("Perfil atualizado com sucesso!");
       await loadUser();
     } catch (error) {
+      console.error('Erro ao salvar perfil:', error);
       toast.error("Erro ao salvar perfil");
     } finally {
       setIsSaving(false);

@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from "react";
-import { base44 } from "@/api/base44Client";
+import { supabase } from "@/api/supabaseClient";
 import { Link } from "react-router-dom";
 import { createPageUrl } from "@/utils";
 import { Shield, Key, Lock, Eye, EyeOff, CheckCircle, AlertTriangle, Info, ArrowLeft } from "lucide-react";
@@ -19,14 +19,20 @@ export default function SecuritySettings() {
 
   const loadUser = async () => {
     try {
-      const currentUser = await base44.auth.me();
-      if (!currentUser.is_super_admin) {
+      const { data: { user: authUser }, error: authError } = await supabase.auth.getUser();
+      if (authError || !authUser) {
+        window.location.href = `/login?next=${window.location.pathname}`;
+        return;
+      }
+      const { data: profile, error: profileError } = await supabase.from('users').select('*').eq('id', authUser.id).single();
+      if (profileError) throw profileError;
+      if (!profile.is_super_admin) {
         window.location.href = "/";
         return;
       }
-      setUser(currentUser);
+      setUser({ ...authUser, ...profile });
     } catch (error) {
-      base44.auth.redirectToLogin();
+      window.location.href = `/login?next=${window.location.pathname}`;
     }
   };
 

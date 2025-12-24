@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from "react";
-import { base44 } from "@/api/base44Client";
+import { supabase } from "@/api/supabaseClient";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import { createPageUrl } from "@/utils";
@@ -109,79 +109,121 @@ export default function SuperAdminDashboard() {
 
   const loadUser = async () => {
     try {
-      const currentUser = await base44.auth.me();
-      
+      const { data: { user: authUser }, error: authError } = await supabase.auth.getUser();
+      if (authError || !authUser) {
+        window.location.href = `/login?next=${window.location.pathname}`;
+        return;
+      }
+      const { data: profile, error: profileError } = await supabase.from('users').select('*').eq('id', authUser.id).single();
+      if (profileError) throw profileError;
       // Verificar se é super admin
-      if (!currentUser.is_super_admin) {
+      if (!profile.is_super_admin) {
         toast.error("Acesso negado - área restrita");
         window.location.href = createPageUrl("Home");
         return;
       }
-      
-      setUser(currentUser);
+      setUser({ ...authUser, ...profile });
     } catch (error) {
-      base44.auth.redirectToLogin();
+      window.location.href = `/login?next=${window.location.pathname}`;
     }
-  };
+  }; 
 
   const { data: barbershops = [], isLoading } = useQuery({
     queryKey: ["allBarbershops"],
-    queryFn: () => base44.entities.Barbershop.list("-created_date"),
+    queryFn: async () => {
+      const { data, error } = await supabase.from('barbershops').select('*').order('created_date', { ascending: false });
+      if (error) throw error;
+      return data || [];
+    },
     enabled: !!user,
   });
 
   const { data: users = [] } = useQuery({
     queryKey: ["allUsers"],
-    queryFn: () => base44.entities.User.list(),
+    queryFn: async () => {
+      const { data, error } = await supabase.from('users').select('*');
+      if (error) throw error;
+      return data || [];
+    },
     enabled: !!user,
   });
 
   const { data: appointments = [] } = useQuery({
     queryKey: ["allAppointments"],
-    queryFn: () => base44.entities.Appointment.list("-created_date", 500),
+    queryFn: async () => {
+      const { data, error } = await supabase.from('appointments').select('*').order('created_date', { ascending: false }).limit(500);
+      if (error) throw error;
+      return data || [];
+    },
     enabled: !!user,
   });
 
   const { data: subscriptions = [] } = useQuery({
     queryKey: ["allSubscriptions"],
-    queryFn: () => base44.entities.Subscription.list(),
+    queryFn: async () => {
+      const { data, error } = await supabase.from('subscriptions').select('*');
+      if (error) throw error;
+      return data || [];
+    },
     enabled: !!user,
   });
 
   const { data: plans = [] } = useQuery({
     queryKey: ["subscriptionPlans"],
-    queryFn: () => base44.entities.SubscriptionPlan.list(),
+    queryFn: async () => {
+      const { data, error } = await supabase.from('subscription_plans').select('*');
+      if (error) throw error;
+      return data || [];
+    },
     enabled: !!user,
   });
 
   const { data: allBarbershops = [] } = useQuery({
     queryKey: ["barbershopsForBookings"],
-    queryFn: () => base44.entities.Barbershop.list(),
+    queryFn: async () => {
+      const { data, error } = await supabase.from('barbershops').select('*');
+      if (error) throw error;
+      return data || [];
+    },
     enabled: !!user && activeTab === "bookings",
   });
 
+/** @type {import('@tanstack/react-query').UseMutationResult<void, unknown, {id:any,is_active:any}>} */
   const toggleStatusMutation = useMutation({
-    mutationFn: ({ id, is_active }) => 
-      base44.entities.Barbershop.update(id, { is_active }),
+    mutationFn: async (vars) => {
+      const { id, is_active } = vars || {};
+      const { error } = await supabase.from('barbershops').update({ is_active }).eq('id', id);
+      if (error) throw error;
+    },
     onSuccess: () => {
-      queryClient.invalidateQueries(["allBarbershops"]);
+      queryClient.invalidateQueries({ queryKey: ["allBarbershops"] });
       toast.success("Status atualizado!");
     },
   });
 
+/** @type {import('@tanstack/react-query').UseMutationResult<void, unknown, {id:any}>} */
   const deleteMutation = useMutation({
-    mutationFn: (id) => base44.entities.Barbershop.delete(id),
+    mutationFn: async (vars) => {
+      const { id } = vars || {};
+      const { error } = await supabase.from('barbershops').delete().eq('id', id);
+      if (error) throw error;
+    },
     onSuccess: () => {
-      queryClient.invalidateQueries(["allBarbershops"]);
+      queryClient.invalidateQueries({ queryKey: ["allBarbershops"] });
       toast.success("Barbearia excluída!");
       setDeleteDialog({ open: false, barbershop: null });
     },
   });
 
+/** @type {import('@tanstack/react-query').UseMutationResult<void, unknown, {id:any}>} */
   const deleteUserMutation = useMutation({
-    mutationFn: (id) => base44.entities.User.delete(id),
+    mutationFn: async (vars) => {
+      const { id } = vars || {};
+      const { error } = await supabase.from('users').delete().eq('id', id);
+      if (error) throw error;
+    },
     onSuccess: () => {
-      queryClient.invalidateQueries(["allUsers"]);
+      queryClient.invalidateQueries({ queryKey: ["allUsers"] });
       toast.success("Usuário excluído!");
       setDeleteUserDialog({ open: false, user: null });
     },
@@ -190,65 +232,122 @@ export default function SuperAdminDashboard() {
     }
   });
 
+/** @type {import('@tanstack/react-query').UseMutationResult<void, unknown, {id:any,data:any}>} */
   const updateUserMutation = useMutation({
-    mutationFn: ({ id, data }) => base44.entities.User.update(id, data),
+    mutationFn: async (vars) => {
+      const { id, data } = vars || {};
+      const { error } = await supabase.from('users').update(data).eq('id', id);
+      if (error) throw error;
+    },
     onSuccess: () => {
-      queryClient.invalidateQueries(["allUsers"]);
+      queryClient.invalidateQueries({ queryKey: ["allUsers"] });
       toast.success("Usuário atualizado!");
       setUserDialog({ open: false, user: null });
     },
   });
 
+/** @type {import('@tanstack/react-query').UseMutationResult<void, unknown, {id:any,data:any}>} */
   const updateSubscriptionMutation = useMutation({
-    mutationFn: ({ id, data }) => base44.entities.Subscription.update(id, data),
+    mutationFn: async (vars) => {
+      const { id, data } = vars || {};
+      const { error } = await supabase.from('subscriptions').update(data).eq('id', id);
+      if (error) throw error;
+    },
     onSuccess: () => {
-      queryClient.invalidateQueries(["allSubscriptions"]);
+      queryClient.invalidateQueries({ queryKey: ["allSubscriptions"] });
       toast.success("Assinatura atualizada!");
       setSubscriptionDialog({ open: false, subscription: null });
     },
   });
 
+/** @type {import('@tanstack/react-query').UseMutationResult<void, unknown, {id:any,subscription:any}>} */
   const renewSubscriptionMutation = useMutation({
-    mutationFn: async ({ id, subscription }) => {
+    mutationFn: async (vars) => {
+      const { id, subscription } = vars || {};
       const newEndDate = new Date();
-      newEndDate.setMonth(newEndDate.getMonth() + (subscription.billing_cycle === "yearly" ? 12 : 1));
-      
-      return base44.entities.Subscription.update(id, {
+      newEndDate.setMonth(newEndDate.getMonth() + (subscription?.billing_cycle === "yearly" ? 12 : 1));
+      const { error } = await supabase.from('subscriptions').update({
         status: "active",
         current_period_start: new Date().toISOString().split('T')[0],
         current_period_end: newEndDate.toISOString().split('T')[0]
-      });
+      }).eq('id', id);
+      if (error) throw error;
+      return;
     },
     onSuccess: () => {
-      queryClient.invalidateQueries(["allSubscriptions"]);
+      queryClient.invalidateQueries({ queryKey: ["allSubscriptions"] });
       toast.success("Assinatura renovada!");
     },
+    onError: () => {
+      toast.error("Erro ao renovar assinatura");
+    }
   });
 
+/** @type {import('@tanstack/react-query').UseMutationResult<any, unknown, any>} */
   const createPlanMutation = useMutation({
-    mutationFn: (data) => base44.entities.SubscriptionPlan.create(data),
+    mutationFn: async (data) => {
+      const payload = {
+        name: data.name,
+        slug: data.slug,
+        monthly_price: data.monthly_price || 0,
+        yearly_price: data.yearly_price || 0,
+        description: data.description || null,
+        features: data.features || [],
+        is_active: data.is_active !== undefined ? data.is_active : true,
+        max_barbers: data.max_barbers || null,
+        is_popular: data.is_popular || false
+      };
+      const { data: created, error } = await supabase.from('subscription_plans').insert(payload).select().single();
+      if (error) throw error;
+      return created;
+    },
     onSuccess: () => {
-      queryClient.invalidateQueries(["subscriptionPlans"]);
+      queryClient.invalidateQueries({ queryKey: ["subscriptionPlans"] });
       toast.success("Plano criado!");
       setPlanDialog({ open: false, plan: null });
     },
+    onError: () => toast.error("Erro ao criar plano")
   });
 
+/** @type {import('@tanstack/react-query').UseMutationResult<any, unknown, {id:any,data:any}>} */
   const updatePlanMutation = useMutation({
-    mutationFn: ({ id, data }) => base44.entities.SubscriptionPlan.update(id, data),
+    mutationFn: async (vars) => {
+      const { id, data } = vars || {};
+      const payload = {
+        name: data?.name,
+        slug: data?.slug,
+        monthly_price: data?.monthly_price || 0,
+        yearly_price: data?.yearly_price || 0,
+        description: data?.description || null,
+        features: data?.features || [],
+        is_active: data?.is_active !== undefined ? data.is_active : true,
+        max_barbers: data?.max_barbers || null,
+        is_popular: data?.is_popular || false
+      };
+      const { data: updated, error } = await supabase.from('subscription_plans').update(payload).eq('id', id).select().single();
+      if (error) throw error;
+      return updated;
+    },
     onSuccess: () => {
-      queryClient.invalidateQueries(["subscriptionPlans"]);
+      queryClient.invalidateQueries({ queryKey: ["subscriptionPlans"] });
       toast.success("Plano atualizado!");
       setPlanDialog({ open: false, plan: null });
     },
+    onError: () => toast.error("Erro ao atualizar plano")
   });
 
+/** @type {import('@tanstack/react-query').UseMutationResult<void, unknown, {id:any}>} */
   const deletePlanMutation = useMutation({
-    mutationFn: (id) => base44.entities.SubscriptionPlan.delete(id),
+    mutationFn: async (vars) => {
+      const { id } = vars || {};
+      const { error } = await supabase.from('subscription_plans').delete().eq('id', id);
+      if (error) throw error;
+    },
     onSuccess: () => {
-      queryClient.invalidateQueries(["subscriptionPlans"]);
+      queryClient.invalidateQueries({ queryKey: ["subscriptionPlans"] });
       toast.success("Plano excluído!");
     },
+    onError: () => toast.error("Erro ao excluir plano")
   });
 
   const handleEditUser = (user) => {

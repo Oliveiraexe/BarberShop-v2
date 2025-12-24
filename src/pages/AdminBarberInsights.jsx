@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from "react";
-import { base44 } from "@/api/base44Client";
+import { supabase } from "@/api/supabaseClient"
 import { useQuery } from "@tanstack/react-query";
 import { 
   Brain, 
@@ -18,7 +18,7 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { toast } from "sonner";
-import { format, subDays, startOfDay } from "date-fns";
+import { format, subDays, parseISO } from "date-fns";
 import { ptBR } from "date-fns/locale";
 
 export default function AdminBarberInsights() {
@@ -35,32 +35,92 @@ export default function AdminBarberInsights() {
 
   const loadData = async () => {
     try {
-      const currentUser = await base44.auth.me();
-      setUser(currentUser);
+      // Pega o usuário autenticado do Supabase
+      const { data: { user: currentUser }, error: userError } = await supabase.auth.getUser();
+      
+      if (userError || !currentUser) {
+        window.location.href = '/login';
+        return;
+      }
 
-      const shops = await base44.entities.Barbershop.filter({ owner_id: currentUser.id });
-      if (shops.length > 0) {
+      // Busca dados completos do usuário na tabela public.users
+      const { data: userData, error: userDataError } = await supabase
+        .from('users')
+        .select('*')
+        .eq('id', currentUser.id)
+        .single();
+
+      if (userDataError) throw userDataError;
+      setUser(userData);
+
+      // Busca as barbearias do usuário
+      const { data: shops, error: shopsError } = await supabase
+        .from('barbershops')
+        .select('*')
+        .eq('owner_id', currentUser.id)
+        .eq('is_active', true);
+
+      if (shopsError) throw shopsError;
+
+      if (shops && shops.length > 0) {
         setBarbershop(shops[0]);
       }
     } catch (error) {
-      base44.auth.redirectToLogin();
+      console.error('Erro ao carregar dados:', error);
+      toast.error('Erro ao carregar dados');
+      window.location.href = '/login';
     }
   };
 
+  // Query para buscar barbeiros
   const { data: barbers = [] } = useQuery({
     queryKey: ["barbers", barbershop?.id],
-    queryFn: () => base44.entities.Barber.filter({ barbershop_id: barbershop.id, is_active: true }),
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from('barbers')
+        .select('*')
+        .eq('barbershop_id', barbershop.id)
+        .eq('is_active', true)
+        .order('name');
+
+      if (error) throw error;
+      return data || [];
+    },
     enabled: !!barbershop,
   });
 
+  // Query para buscar agendamentos dos últimos 30 dias
   const { data: appointments = [] } = useQuery({
     queryKey: ["appointments", barbershop?.id],
     queryFn: async () => {
-      const thirtyDaysAgo = format(subDays(new Date(), 30), "yyyy-MM-dd");
-      return base44.entities.Appointment.filter({
-        barbershop_id: barbershop.id,
-        status: ["completed", "confirmed"]
-      });
+      const thirtyDaysAgo = subDays(new Date(), 30);
+      
+      const { data, error } = await supabase
+        .from('appointments')
+        .select(`
+          *,
+          service:services(
+            id,
+            name,
+            price,
+            duration_minutes
+          ),
+          barber:barbers(
+            id,
+            name
+          ),
+          user:users(
+            id,
+            full_name
+          )
+        `)
+        .eq('barbershop_id', barbershop.id)
+        .in('status', ['completed', 'confirmed'])
+        .gte('start_time', thirtyDaysAgo.toISOString())
+        .order('start_time', { ascending: false });
+
+      if (error) throw error;
+      return data || [];
     },
     enabled: !!barbershop,
   });
@@ -77,25 +137,38 @@ export default function AdminBarberInsights() {
     try {
       const barberData = barbers.map(barber => {
         const barberAppointments = appointments.filter(a => a.barber_id === barber.id);
+        
         return {
           name: barber.name,
           total_appointments: barberAppointments.length,
           working_hours: barber.working_hours,
           appointments_by_day: barberAppointments.reduce((acc, apt) => {
-            const day = new Date(apt.date).getDay();
+            const day = parseISO(apt.start_time).getDay();
             acc[day] = (acc[day] || 0) + 1;
             return acc;
           }, {}),
           appointments_by_hour: barberAppointments.reduce((acc, apt) => {
-            const hour = parseInt(apt.time.split(':')[0]);
+            const hour = parseISO(apt.start_time).getHours();
             acc[hour] = (acc[hour] || 0) + 1;
             return acc;
           }, {})
         };
       });
 
-      const response = await base44.integrations.Core.InvokeLLM({
-        prompt: `Analise os dados de agendamento e sugira horários otimizados para cada barbeiro:
+      // Chama a API da Anthropic (Claude) para análise
+      const response = await fetch("https://api.anthropic.com/v1/messages", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "x-api-key": process.env.REACT_APP_ANTHROPIC_API_KEY,
+          "anthropic-version": "2023-06-01"
+        },
+        body: JSON.stringify({
+          model: "claude-sonnet-4-20250514",
+          max_tokens: 2000,
+          messages: [{
+            role: "user",
+            content: `Analise os dados de agendamento e sugira horários otimizados para cada barbeiro:
 
 ${JSON.stringify(barberData, null, 2)}
 
@@ -104,12 +177,18 @@ Para cada barbeiro, forneça:
 2. Sugestão de horário de trabalho otimizado
 3. Previsão de aumento de receita com a otimização
 
-Retorne em formato estruturado e prático.`,
+Retorne em formato estruturado e prático.`
+          }]
+        })
       });
 
-      setScheduleInsights(response);
+      const data = await response.json();
+      const insights = data.content[0].text;
+
+      setScheduleInsights(insights);
       toast.success("✅ Análise concluída!", { id: loadingToast });
     } catch (error) {
+      console.error('Erro ao analisar:', error);
       toast.error("Erro ao analisar dados", { id: loadingToast });
     } finally {
       setIsAnalyzing(false);
@@ -126,24 +205,55 @@ Retorne em formato estruturado e prático.`,
     const loadingToast = toast.loading("🤖 IA gerando relatórios de desempenho...");
 
     try {
-      const barberStats = barbers.map(barber => {
+      const barberStats = await Promise.all(barbers.map(async (barber) => {
         const barberAppointments = appointments.filter(a => a.barber_id === barber.id);
         const completedAppts = barberAppointments.filter(a => a.status === "completed");
-        const totalRevenue = completedAppts.reduce((sum, a) => sum + (a.service_price || 0), 0);
         
+        // Calcula receita total
+        const totalRevenue = completedAppts.reduce((sum, a) => {
+          const price = a.price || a.service?.price || 0;
+          return sum + Number(price);
+        }, 0);
+        
+        // Busca avaliações do barbeiro
+        const { data: reviews } = await supabase
+          .from('reviews')
+          .select('rating')
+          .eq('barber_id', barber.id);
+
+        const avgRating = reviews && reviews.length > 0
+          ? reviews.reduce((sum, r) => sum + r.rating, 0) / reviews.length
+          : 0;
+
         return {
           name: barber.name,
           total_appointments: barberAppointments.length,
           completed_appointments: completedAppts.length,
-          completion_rate: completedAppts.length / barberAppointments.length * 100,
-          total_revenue: totalRevenue,
-          avg_rating: barber.rating || 0,
-          specialties: barber.specialties || []
+          completion_rate: barberAppointments.length > 0 
+            ? (completedAppts.length / barberAppointments.length * 100).toFixed(1)
+            : 0,
+          total_revenue: totalRevenue.toFixed(2),
+          avg_rating: avgRating.toFixed(1),
+          specialties: barber.specialties || [],
+          // Dados extras do schema
+          total_appointments_all_time: barber.total_appointments || 0,
+          total_revenue_all_time: barber.total_revenue || 0
         };
-      });
+      }));
 
-      const response = await base44.integrations.Core.InvokeLLM({
-        prompt: `Analise o desempenho de cada barbeiro e gere um relatório detalhado:
+      const response = await fetch("https://api.anthropic.com/v1/messages", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "x-api-key": process.env.REACT_APP_ANTHROPIC_API_KEY,
+          "anthropic-version": "2023-06-01"
+        },
+        body: JSON.stringify({
+          model: "claude-sonnet-4-20250514",
+          max_tokens: 2000,
+          messages: [{
+            role: "user",
+            content: `Analise o desempenho de cada barbeiro e gere um relatório detalhado:
 
 ${JSON.stringify(barberStats, null, 2)}
 
@@ -153,12 +263,18 @@ Para cada barbeiro, identifique:
 3. Recomendações específicas de ação
 4. Comparação com a média da equipe
 
-Seja específico e construtivo.`,
+Seja específico e construtivo.`
+          }]
+        })
       });
 
-      setPerformanceReports(response);
+      const data = await response.json();
+      const report = data.content[0].text;
+
+      setPerformanceReports(report);
       toast.success("✅ Relatórios gerados!", { id: loadingToast });
     } catch (error) {
+      console.error('Erro ao gerar relatórios:', error);
       toast.error("Erro ao gerar relatórios", { id: loadingToast });
     } finally {
       setIsAnalyzing(false);
@@ -176,41 +292,82 @@ Seja específico e construtivo.`,
 
     try {
       const today = new Date();
-      const next7Days = Array.from({ length: 7 }, (_, i) => 
-        format(addDays(today, i), "yyyy-MM-dd")
-      );
 
-      const upcomingAppointments = await base44.entities.Appointment.filter({
-        barbershop_id: barbershop.id,
-        status: ["pending", "confirmed"]
-      });
+      // Busca agendamentos futuros
+      const { data: upcomingAppointments, error } = await supabase
+        .from('appointments')
+        .select(`
+          *,
+          service:services(
+            name,
+            duration_minutes
+          ),
+          barber:barbers(
+            name
+          )
+        `)
+        .eq('barbershop_id', barbershop.id)
+        .in('status', ['pending', 'confirmed'])
+        .gte('start_time', today.toISOString())
+        .order('start_time');
+
+      if (error) throw error;
+
+      // Busca também tempos bloqueados
+      const { data: blockedTimes } = await supabase
+        .from('blocked_times')
+        .select(`
+          *,
+          barber:barbers(name)
+        `)
+        .gte('start_time', today.toISOString());
 
       const barberSchedules = barbers.map(barber => {
-        const barberAppts = upcomingAppointments.filter(a => a.barber_id === barber.id);
+        const barberAppts = (upcomingAppointments || []).filter(a => a.barber_id === barber.id);
+        const barberBlocked = (blockedTimes || []).filter(b => b.barber_id === barber.id);
+        
         const appointmentsByDay = {};
         
         barberAppts.forEach(apt => {
-          if (!appointmentsByDay[apt.date]) {
-            appointmentsByDay[apt.date] = [];
+          const date = format(parseISO(apt.start_time), 'yyyy-MM-dd');
+          if (!appointmentsByDay[date]) {
+            appointmentsByDay[date] = [];
           }
-          appointmentsByDay[apt.date].push({
-            time: apt.time,
-            end_time: apt.end_time,
-            duration: apt.service_duration
+          appointmentsByDay[date].push({
+            start: format(parseISO(apt.start_time), 'HH:mm'),
+            end: format(parseISO(apt.end_time), 'HH:mm'),
+            duration: apt.service?.duration_minutes || 30
           });
         });
+
+        const totalHoursBooked = barberAppts.reduce((sum, a) => {
+          const duration = a.service?.duration_minutes || 30;
+          return sum + duration;
+        }, 0) / 60;
 
         return {
           name: barber.name,
           working_hours: barber.working_hours,
           upcoming_appointments: barberAppts.length,
           appointments_by_day: appointmentsByDay,
-          total_hours_booked: barberAppts.reduce((sum, a) => sum + (a.service_duration || 0), 0) / 60
+          blocked_times: barberBlocked.length,
+          total_hours_booked: totalHoursBooked.toFixed(1)
         };
       });
 
-      const response = await base44.integrations.Core.InvokeLLM({
-        prompt: `Analise os horários dos barbeiros e identifique problemas:
+      const response = await fetch("https://api.anthropic.com/v1/messages", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "x-api-key": process.env.REACT_APP_ANTHROPIC_API_KEY,
+          "anthropic-version": "2023-06-01"
+        },
+        body: JSON.stringify({
+          model: "claude-sonnet-4-20250514",
+          max_tokens: 2000,
+          messages: [{
+            role: "user",
+            content: `Analise os horários dos barbeiros e identifique problemas:
 
 ${JSON.stringify(barberSchedules, null, 2)}
 
@@ -220,12 +377,18 @@ Identifique:
 3. SOBRECARGA: Barbeiros com agenda muito cheia
 4. RECOMENDAÇÕES: Ações para otimizar a agenda
 
-Seja específico e prático nas recomendações.`,
+Seja específico e prático nas recomendações.`
+          }]
+        })
       });
 
-      setConflictAlerts(response);
+      const data = await response.json();
+      const alerts = data.content[0].text;
+
+      setConflictAlerts(alerts);
       toast.success("✅ Análise concluída!", { id: loadingToast });
     } catch (error) {
+      console.error('Erro ao identificar conflitos:', error);
       toast.error("Erro ao identificar conflitos", { id: loadingToast });
     } finally {
       setIsAnalyzing(false);

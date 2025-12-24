@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from "react";
-import { base44 } from "@/api/base44Client";
+import { supabase } from "@/api/supabaseClient";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import {
   Calendar as CalendarIcon,
@@ -37,16 +37,14 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { toast } from "sonner";
-import { format, addDays, startOfWeek, parseISO, isSameDay } from "date-fns";
+import { format, addDays, parseISO, startOfDay, endOfDay } from "date-fns";
 import { ptBR } from "date-fns/locale";
-import AppointmentCard from "@/components/ui/AppointmentCard";
 
 const statusColors = {
   pending: "bg-yellow-100 border-yellow-300",
   confirmed: "bg-blue-100 border-blue-300",
   completed: "bg-green-100 border-green-300",
   cancelled: "bg-red-100 border-red-300",
-  no_show: "bg-gray-100 border-gray-300",
 };
 
 export default function AdminCalendar() {
@@ -63,123 +61,202 @@ export default function AdminCalendar() {
 
   const loadUser = async () => {
     try {
-      const currentUser = await base44.auth.me();
-      setUser(currentUser);
+      const { data: { user: currentUser }, error: userError } = await supabase.auth.getUser();
       
-      const barbershops = await base44.entities.Barbershop.filter({ owner_id: currentUser.id });
-      if (barbershops.length > 0) {
-        setBarbershop(barbershops[0]);
+      if (userError || !currentUser) {
+        window.location.href = '/login';
+        return;
+      }
+
+      const { data: userData, error: userDataError } = await supabase
+        .from('users')
+        .select('*')
+        .eq('id', currentUser.id)
+        .single();
+
+      if (userDataError) throw userDataError;
+      setUser(userData);
+
+      const { data: shops, error: shopsError } = await supabase
+        .from('barbershops')
+        .select('*')
+        .eq('owner_id', currentUser.id)
+        .eq('is_active', true);
+
+      if (shopsError) throw shopsError;
+
+      if (shops && shops.length > 0) {
+        setBarbershop(shops[0]);
       }
     } catch (error) {
-      base44.auth.redirectToLogin();
+      console.error('Erro ao carregar usuário:', error);
+      toast.error('Erro ao carregar dados');
+      window.location.href = '/login';
     }
   };
 
+  // Query para buscar agendamentos do dia
   const { data: appointments = [], isLoading } = useQuery({
     queryKey: ["calendarAppointments", barbershop?.id, format(selectedDate, "yyyy-MM-dd")],
-    queryFn: () => base44.entities.Appointment.filter({ 
-      barbershop_id: barbershop.id,
-      date: format(selectedDate, "yyyy-MM-dd")
-    }),
+    queryFn: async () => {
+      const startOfDayTime = startOfDay(selectedDate).toISOString();
+      const endOfDayTime = endOfDay(selectedDate).toISOString();
+
+      const { data, error } = await supabase
+        .from('appointments')
+        .select(`
+          *,
+          service:services(
+            id,
+            name,
+            duration_minutes,
+            price
+          ),
+          barber:barbers(
+            id,
+            name
+          ),
+          user:users(
+            id,
+            full_name,
+            email
+          )
+        `)
+        .eq('barbershop_id', barbershop.id)
+        .gte('start_time', startOfDayTime)
+        .lte('start_time', endOfDayTime)
+        .order('start_time');
+
+      if (error) throw error;
+      
+      // Adiciona campos extras para compatibilidade
+      return (data || []).map(apt => ({
+        ...apt,
+        client_name: apt.user?.full_name || 'Cliente',
+        client_email: apt.user?.email || '',
+        service_name: apt.service?.name || 'Serviço',
+        service_duration: apt.service?.duration_minutes || 30,
+        service_price: apt.price || apt.service?.price || 0,
+        time: format(parseISO(apt.start_time), 'HH:mm'),
+      }));
+    },
     enabled: !!barbershop?.id,
   });
 
+  // Query para buscar barbeiros
   const { data: barbers = [] } = useQuery({
     queryKey: ["calendarBarbers", barbershop?.id],
-    queryFn: () => base44.entities.Barber.filter({ barbershop_id: barbershop.id }),
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from('barbers')
+        .select('*')
+        .eq('barbershop_id', barbershop.id)
+        .eq('is_active', true)
+        .order('name');
+
+      if (error) throw error;
+      return data || [];
+    },
     enabled: !!barbershop?.id,
   });
 
+  // Mutation para atualizar agendamento
   const updateMutation = useMutation({
+    /** @param {{id: string|number, data: any}} param */
     mutationFn: async ({ id, data }) => {
-      await base44.entities.Appointment.update(id, data);
-      
-      // If completing appointment, award loyalty points
+      const { error } = await supabase
+        .from('appointments')
+        .update(data)
+        .eq('id', id);
+
+      if (error) throw error;
+
+      // Se completando, conceder pontos de fidelidade
       if (data.status === "completed") {
         const appointment = appointments.find(a => a.id === id);
         if (appointment) {
           await awardLoyaltyPoints(appointment);
         }
       }
+
+      return { id, data };
     },
     onSuccess: () => {
-      queryClient.invalidateQueries(["calendarAppointments"]);
+      queryClient.invalidateQueries({ queryKey: ["calendarAppointments"] });
       toast.success("Agendamento atualizado!");
       setActionDialog({ open: false, type: null, appointment: null });
     },
-    onError: () => {
+    onError: (error) => {
+      console.error('Erro ao atualizar agendamento:', error);
       toast.error("Erro ao atualizar agendamento");
     },
   });
 
   const awardLoyaltyPoints = async (appointment) => {
     try {
-      // Check if loyalty program is enabled
-      const programs = await base44.entities.LoyaltyProgram.filter({ 
-        barbershop_id: barbershop.id,
-        enabled: true
-      });
-      
-      if (programs.length === 0) return;
-      
+      // Verifica se há programa de fidelidade ativo
+      const { data: programs, error: programError } = await supabase
+        .from('loyalty_programs')
+        .select('*')
+        .eq('barbershop_id', barbershop.id)
+        .limit(1);
+
+      if (programError || !programs || programs.length === 0) return;
+
       const program = programs[0];
-      
-      // Get or create customer loyalty record
-      let customerLoyalty = await base44.entities.CustomerLoyalty.filter({
-        barbershop_id: barbershop.id,
-        client_id: appointment.client_id
-      });
-      
-      const isFirstAppointment = customerLoyalty.length === 0;
-      
-      // Calculate points
-      let pointsEarned = program.points_per_service || 10;
-      if (program.points_per_real) {
-        pointsEarned += Math.floor((appointment.service_price || 0) * program.points_per_real);
-      }
-      
-      // Add welcome bonus for first appointment
-      if (isFirstAppointment && program.welcome_bonus > 0) {
-        pointsEarned += program.welcome_bonus;
-      }
-      
-      if (customerLoyalty.length === 0) {
-        // Create new customer loyalty record
-        customerLoyalty = await base44.entities.CustomerLoyalty.create({
-          barbershop_id: barbershop.id,
-          client_id: appointment.client_id,
-          client_name: appointment.client_name,
-          client_email: appointment.client_email || "",
-          points_balance: pointsEarned,
-          total_points_earned: pointsEarned,
-          total_points_redeemed: 0,
-          appointments_count: 1,
-          tier: "bronze"
-        });
+      const pointsPerService = program.points_per_service || 10;
+
+      // Busca ou cria registro de fidelidade do cliente
+      const { data: existingLoyalty, error: loyaltyError } = await supabase
+        .from('customer_loyalty')
+        .select('*')
+        .eq('barbershop_id', barbershop.id)
+        .eq('user_id', appointment.user_id)
+        .limit(1);
+
+      if (loyaltyError) throw loyaltyError;
+
+      const isFirstAppointment = !existingLoyalty || existingLoyalty.length === 0;
+
+      if (isFirstAppointment) {
+        // Cria novo registro
+        const { error: createError } = await supabase
+          .from('customer_loyalty')
+          .insert({
+            user_id: appointment.user_id,
+            barbershop_id: barbershop.id,
+            points: pointsPerService
+          });
+
+        if (createError) throw createError;
       } else {
-        // Update existing record
-        const current = customerLoyalty[0];
-        await base44.entities.CustomerLoyalty.update(current.id, {
-          points_balance: (current.points_balance || 0) + pointsEarned,
-          total_points_earned: (current.total_points_earned || 0) + pointsEarned,
-          appointments_count: (current.appointments_count || 0) + 1
-        });
+        // Atualiza pontos
+        const current = existingLoyalty[0];
+        const { error: updateError } = await supabase
+          .from('customer_loyalty')
+          .update({
+            points: (current.points || 0) + pointsPerService
+          })
+          .eq('id', current.id);
+
+        if (updateError) throw updateError;
       }
-      
-      // Create transaction record
-      await base44.entities.LoyaltyTransaction.create({
-        barbershop_id: barbershop.id,
-        client_id: appointment.client_id,
-        appointment_id: appointment.id,
-        points: pointsEarned,
-        type: "earned",
-        description: `Agendamento concluído: ${appointment.service_name}${isFirstAppointment ? " + Bônus de boas-vindas" : ""}`,
-        balance_after: (customerLoyalty.length > 0 ? customerLoyalty[0].points_balance : 0) + pointsEarned
-      });
-      
-      toast.success(`Cliente ganhou ${pointsEarned} pontos! 🎉`, { duration: 3000 });
+
+      // Registra transação de pontos
+      const { error: transactionError } = await supabase
+        .from('loyalty_transactions')
+        .insert({
+          user_id: appointment.user_id,
+          points: pointsPerService,
+          type: 'earned'
+        });
+
+      if (transactionError) throw transactionError;
+
+      toast.success(`Cliente ganhou ${pointsPerService} pontos! 🎉`, { duration: 3000 });
     } catch (error) {
-      console.error("Error awarding loyalty points:", error);
+      console.error("Erro ao conceder pontos:", error);
+      // Não bloqueia a conclusão do agendamento se houver erro nos pontos
     }
   };
 
@@ -199,10 +276,7 @@ export default function AdminCalendar() {
         data = { status: "completed" };
         break;
       case "cancel":
-        data = { status: "cancelled", cancelled_at: new Date().toISOString() };
-        break;
-      case "no_show":
-        data = { status: "no_show" };
+        data = { status: "cancelled" };
         break;
     }
 
@@ -215,7 +289,7 @@ export default function AdminCalendar() {
 
   const getBarber = (id) => barbers.find(b => b.id === id);
 
-  // Group appointments by time
+  // Slots de horário (8h às 21h, intervalos de 30min)
   const timeSlots = [];
   for (let hour = 8; hour < 21; hour++) {
     for (let minute = 0; minute < 60; minute += 30) {
@@ -231,14 +305,12 @@ export default function AdminCalendar() {
     confirm: "Confirmar Agendamento",
     complete: "Marcar como Concluído",
     cancel: "Cancelar Agendamento",
-    no_show: "Marcar como Não Compareceu"
   };
 
   const dialogDescriptions = {
     confirm: "Deseja confirmar este agendamento?",
-    complete: "Deseja marcar este agendamento como concluído?",
+    complete: "Deseja marcar este agendamento como concluído? O cliente receberá pontos de fidelidade.",
     cancel: "Tem certeza que deseja cancelar este agendamento?",
-    no_show: "Marcar que o cliente não compareceu?"
   };
 
   if (!user) {
@@ -253,7 +325,7 @@ export default function AdminCalendar() {
     return (
       <div className="min-h-screen bg-[#FAFAFA] flex items-center justify-center p-4">
         <Card className="max-w-md p-8 text-center">
-          <Calendar className="w-16 h-16 text-gray-300 mx-auto mb-4" />
+          <CalendarIcon className="w-16 h-16 text-gray-300 mx-auto mb-4" />
           <h2 className="text-xl font-bold mb-2">Nenhuma Barbearia Encontrada</h2>
           <p className="text-gray-500 mb-6">Você precisa ter uma barbearia cadastrada.</p>
           <Link to={createPageUrl("CreateBarbershop")}>
@@ -389,71 +461,70 @@ export default function AdminCalendar() {
                           {slotAppointments.length > 0 ? (
                             <div className="space-y-2">
                               {slotAppointments.map((apt) => {
-                              const barber = getBarber(apt.barber_id);
-                              return (
-                                <div
-                                  key={apt.id}
-                                  className={`p-3 rounded-lg border ${statusColors[apt.status]} cursor-pointer hover:shadow-sm transition-shadow`}
-                                  onClick={() => {}}
-                                >
-                                  <div className="flex items-start justify-between">
-                                    <div>
-                                      <p className="font-medium text-sm">{apt.client_name}</p>
-                                      <p className="text-xs text-gray-600">{apt.service_name}</p>
-                                      <div className="flex items-center gap-2 mt-1">
-                                        <Badge variant="secondary" className="text-xs">
-                                          <User className="w-3 h-3 mr-1" />
-                                          {barber?.name || "Barbeiro"}
-                                        </Badge>
-                                        <Badge variant="secondary" className="text-xs">
-                                          <Clock className="w-3 h-3 mr-1" />
-                                          {apt.service_duration}min
-                                        </Badge>
+                                const barber = getBarber(apt.barber_id);
+                                return (
+                                  <div
+                                    key={apt.id}
+                                    className={`p-3 rounded-lg border ${statusColors[apt.status]} cursor-pointer hover:shadow-sm transition-shadow`}
+                                  >
+                                    <div className="flex items-start justify-between">
+                                      <div>
+                                        <p className="font-medium text-sm">{apt.client_name}</p>
+                                        <p className="text-xs text-gray-600">{apt.service_name}</p>
+                                        <div className="flex items-center gap-2 mt-1">
+                                          <Badge variant="secondary" className="text-xs">
+                                            <User className="w-3 h-3 mr-1" />
+                                            {barber?.name || "Barbeiro"}
+                                          </Badge>
+                                          <Badge variant="secondary" className="text-xs">
+                                            <Clock className="w-3 h-3 mr-1" />
+                                            {apt.service_duration}min
+                                          </Badge>
+                                        </div>
+                                      </div>
+                                      <div className="flex gap-1">
+                                        {apt.status === "pending" && (
+                                          <Button
+                                            size="icon"
+                                            variant="ghost"
+                                            className="h-7 w-7 text-green-600 hover:bg-green-100"
+                                            onClick={(e) => {
+                                              e.stopPropagation();
+                                              handleAction("confirm", apt);
+                                            }}
+                                          >
+                                            <CheckCircle className="w-4 h-4" />
+                                          </Button>
+                                        )}
+                                        {apt.status === "confirmed" && (
+                                          <Button
+                                            size="icon"
+                                            variant="ghost"
+                                            className="h-7 w-7 text-blue-600 hover:bg-blue-100"
+                                            onClick={(e) => {
+                                              e.stopPropagation();
+                                              handleAction("complete", apt);
+                                            }}
+                                          >
+                                            <CheckCircle className="w-4 h-4" />
+                                          </Button>
+                                        )}
+                                        {(apt.status === "pending" || apt.status === "confirmed") && (
+                                          <Button
+                                            size="icon"
+                                            variant="ghost"
+                                            className="h-7 w-7 text-red-600 hover:bg-red-100"
+                                            onClick={(e) => {
+                                              e.stopPropagation();
+                                              handleAction("cancel", apt);
+                                            }}
+                                          >
+                                            <X className="w-4 h-4" />
+                                          </Button>
+                                        )}
                                       </div>
                                     </div>
-                                    <div className="flex gap-1">
-                                      {apt.status === "pending" && (
-                                        <Button
-                                          size="icon"
-                                          variant="ghost"
-                                          className="h-7 w-7 text-green-600 hover:bg-green-100"
-                                          onClick={(e) => {
-                                            e.stopPropagation();
-                                            handleAction("confirm", apt);
-                                          }}
-                                        >
-                                          <CheckCircle className="w-4 h-4" />
-                                        </Button>
-                                      )}
-                                      {apt.status === "confirmed" && (
-                                        <Button
-                                          size="icon"
-                                          variant="ghost"
-                                          className="h-7 w-7 text-blue-600 hover:bg-blue-100"
-                                          onClick={(e) => {
-                                            e.stopPropagation();
-                                            handleAction("complete", apt);
-                                          }}
-                                        >
-                                          <CheckCircle className="w-4 h-4" />
-                                        </Button>
-                                      )}
-                                      {(apt.status === "pending" || apt.status === "confirmed") && (
-                                        <Button
-                                          size="icon"
-                                          variant="ghost"
-                                          className="h-7 w-7 text-red-600 hover:bg-red-100"
-                                          onClick={(e) => {
-                                            e.stopPropagation();
-                                            handleAction("cancel", apt);
-                                          }}
-                                        >
-                                          <X className="w-4 h-4" />
-                                        </Button>
-                                      )}
-                                    </div>
                                   </div>
-                                </div>
                                 );
                               })}
                             </div>
@@ -492,4 +563,4 @@ export default function AdminCalendar() {
       </AlertDialog>
     </div>
   );
-}
+} 

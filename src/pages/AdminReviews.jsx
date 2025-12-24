@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from "react";
-import { base44 } from "@/api/base44Client";
+import { supabase } from "@/api/supabaseClient";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import { createPageUrl } from "@/utils";
@@ -32,37 +32,69 @@ export default function AdminReviews() {
 
   const loadUser = async () => {
     try {
-      const currentUser = await base44.auth.me();
+      const { data: { user: currentUser }, error: userError } = await supabase.auth.getUser();
+      if (userError || !currentUser) {
+        window.location.href = '/login';
+        return;
+      }
       setUser(currentUser);
-      
-      const barbershops = await base44.entities.Barbershop.filter({ owner_id: currentUser.id });
-      if (barbershops.length > 0) {
-        setBarbershop(barbershops[0]);
+
+      const { data: shops, error: shopsError } = await supabase
+        .from('barbershops')
+        .select('*')
+        .eq('owner_id', currentUser.id);
+
+      if (shopsError) throw shopsError;
+      if (shops && shops.length > 0) {
+        setBarbershop(shops[0]);
       }
     } catch (error) {
-      base44.auth.redirectToLogin();
+      console.error('Erro ao carregar usuário:', error);
+      toast.error('Erro ao carregar dados');
+      window.location.href = '/login';
     }
   };
 
   const { data: reviews = [], isLoading } = useQuery({
     queryKey: ["adminReviews", barbershop?.id],
-    queryFn: () => base44.entities.Review.filter({ barbershop_id: barbershop.id }, "-created_date"),
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from('reviews')
+        .select('*')
+        .eq('barbershop_id', barbershop.id)
+        .order('created_date', { ascending: false });
+      if (error) throw error;
+      return data || [];
+    },
     enabled: !!barbershop?.id,
   });
 
   const { data: barbers = [] } = useQuery({
     queryKey: ["barbers", barbershop?.id],
-    queryFn: () => base44.entities.Barber.filter({ barbershop_id: barbershop.id }),
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from('barbers')
+        .select('*')
+        .eq('barbershop_id', barbershop.id)
+        .eq('is_active', true)
+        .order('name');
+      if (error) throw error;
+      return data || [];
+    },
     enabled: !!barbershop?.id,
   });
 
   const replyMutation = useMutation({
-    mutationFn: ({ id, reply }) => base44.entities.Review.update(id, { 
-      reply, 
-      replied_at: new Date().toISOString() 
-    }),
+    mutationFn: async ({ id, reply }) => {
+      const { data, error } = await supabase
+        .from('reviews')
+        .update({ reply, replied_at: new Date().toISOString() })
+        .eq('id', id);
+      if (error) throw error;
+      return data;
+    },
     onSuccess: () => {
-      queryClient.invalidateQueries(["adminReviews"]);
+      queryClient.invalidateQueries({ queryKey: ["adminReviews"] });
       toast.success("Resposta enviada!");
       setReplyingTo(null);
       setReplyText("");

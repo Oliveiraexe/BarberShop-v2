@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from "react";
-import { base44 } from "@/api/base44Client";
+import { supabase } from "@/api/supabaseClient";
+import { UploadFile } from "@/api/integrations";
 import {
   Building2,
   MapPin,
@@ -65,12 +66,21 @@ export default function AdminSettings() {
 
   const loadUser = async () => {
     try {
-      const currentUser = await base44.auth.me();
+      const { data: { user: currentUser }, error: userError } = await supabase.auth.getUser();
+      if (userError || !currentUser) {
+        window.location.href = '/login';
+        return;
+      }
       setUser(currentUser);
       
-      const barbershops = await base44.entities.Barbershop.filter({ owner_id: currentUser.id });
-      if (barbershops.length > 0) {
-        const shop = barbershops[0];
+      const { data: shops, error: shopsError } = await supabase
+        .from('barbershops')
+        .select('*')
+        .eq('owner_id', currentUser.id);
+
+      if (shopsError) throw shopsError;
+      if (shops && shops.length > 0) {
+        const shop = shops[0];
         setBarbershop(shop);
         setFormData({
           name: shop.name || "",
@@ -89,7 +99,9 @@ export default function AdminSettings() {
         }
       }
     } catch (error) {
-      base44.auth.redirectToLogin();
+      console.error('Erro ao carregar usuário:', error);
+      toast.error('Erro ao carregar dados');
+      window.location.href = '/login';
     } finally {
       setIsLoading(false);
     }
@@ -100,10 +112,11 @@ export default function AdminSettings() {
     if (!file) return;
 
     try {
-      const { file_url } = await base44.integrations.Core.UploadFile({ file });
+      const { file_url } = await UploadFile({ file });
       setFormData(prev => ({ ...prev, [field]: file_url }));
       toast.success("Imagem carregada!");
     } catch (error) {
+      console.error('Upload error', error);
       toast.error("Erro ao carregar imagem");
     }
   };
@@ -111,9 +124,14 @@ export default function AdminSettings() {
   const handleSaveInfo = async () => {
     setIsSaving(true);
     try {
-      await base44.entities.Barbershop.update(barbershop.id, formData);
+      const { data, error } = await supabase
+        .from('barbershops')
+        .update(formData)
+        .eq('id', barbershop.id);
+      if (error) throw error;
       toast.success("Informações atualizadas!");
     } catch (error) {
+      console.error('Erro ao salvar info:', error);
       toast.error("Erro ao salvar");
     } finally {
       setIsSaving(false);
@@ -123,9 +141,14 @@ export default function AdminSettings() {
   const handleSaveHours = async () => {
     setIsSaving(true);
     try {
-      await base44.entities.Barbershop.update(barbershop.id, { opening_hours: hours });
+      const { data, error } = await supabase
+        .from('barbershops')
+        .update({ opening_hours: hours })
+        .eq('id', barbershop.id);
+      if (error) throw error;
       toast.success("Horários atualizados!");
     } catch (error) {
+      console.error('Erro ao salvar horários:', error);
       toast.error("Erro ao salvar");
     } finally {
       setIsSaving(false);

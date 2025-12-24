@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from "react";
-import { base44 } from "@/api/base44Client";
+import { supabase } from "@/api/supabaseClient";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import {
   CreditCard,
@@ -50,25 +50,51 @@ export default function AdminPayments() {
 
   const loadUser = async () => {
     try {
-      const currentUser = await base44.auth.me();
-      setUser(currentUser);
+      const { data: { user: currentUser }, error: userError } = await supabase.auth.getUser();
+      if (userError || !currentUser) {
+        window.location.href = '/login';
+        return;
+      }
+
+n      const { data: userData, error: userDataError } = await supabase
+        .from('users')
+        .select('*')
+        .eq('id', currentUser.id)
+        .single();
+
+n      if (userDataError) throw userDataError;
+      setUser(userData);
       
-      const barbershops = await base44.entities.Barbershop.filter({ owner_id: currentUser.id });
-      if (barbershops.length > 0) {
-        setBarbershop(barbershops[0]);
+      const { data: shops, error: shopsError } = await supabase
+        .from('barbershops')
+        .select('*')
+        .eq('owner_id', currentUser.id)
+        .eq('is_active', true);
+
+n      if (shopsError) throw shopsError;
+      if (shops && shops.length > 0) {
+        setBarbershop(shops[0]);
       }
     } catch (error) {
-      base44.auth.redirectToLogin();
+      console.error('Erro ao carregar usuário:', error);
+      toast.error('Erro ao carregar dados');
+      window.location.href = '/login';
     }
   };
 
   const { data: paymentSettings, isLoading } = useQuery({
     queryKey: ["paymentSettings", barbershop?.id],
     queryFn: async () => {
-      const result = await base44.entities.PaymentSettings.filter({ barbershop_id: barbershop.id });
-      if (result.length > 0) {
-        setSettings(result[0]);
-        return result[0];
+      const { data, error } = await supabase
+        .from('payment_settings')
+        .select('*')
+        .eq('barbershop_id', barbershop.id)
+        .limit(1);
+
+n      if (error) throw error;
+      if (data && data.length > 0) {
+        setSettings(data[0]);
+        return data[0];
       }
       return null;
     },
@@ -77,23 +103,43 @@ export default function AdminPayments() {
 
   const { data: appointments = [] } = useQuery({
     queryKey: ["paidAppointments", barbershop?.id],
-    queryFn: () => base44.entities.Appointment.filter({ 
-      barbershop_id: barbershop.id,
-      payment_status: "paid"
-    }),
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from('appointments')
+        .select('*')
+        .eq('barbershop_id', barbershop.id)
+        .eq('payment_status', 'paid');
+
+n      if (error) throw error;
+      return data || [];
+    },
     enabled: !!barbershop?.id && settings.enabled,
   });
 
   const saveMutation = useMutation({
     mutationFn: async (data) => {
       if (paymentSettings) {
-        return base44.entities.PaymentSettings.update(paymentSettings.id, data);
+        const { data: updated, error } = await supabase
+          .from('payment_settings')
+          .update(data)
+          .eq('id', paymentSettings.id)
+          .select()
+          .single();
+        if (error) throw error;
+        return updated;
       } else {
-        return base44.entities.PaymentSettings.create({ ...data, barbershop_id: barbershop.id });
+        const { data: created, error } = await supabase
+          .from('payment_settings')
+          .insert({ ...data, barbershop_id: barbershop.id })
+          .select()
+          .single();
+        if (error) throw error;
+        setSettings(created);
+        return created;
       }
     },
     onSuccess: () => {
-      queryClient.invalidateQueries(["paymentSettings"]);
+      queryClient.invalidateQueries({ queryKey: ["paymentSettings"] });
       toast.success("Configurações salvas!");
     },
     onError: () => toast.error("Erro ao salvar configurações"),

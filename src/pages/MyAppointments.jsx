@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from "react";
-import { base44 } from "@/api/base44Client";
+import { supabase } from "@/api/supabaseClient";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { 
   Calendar, 
@@ -36,39 +36,79 @@ export default function MyAppointments() {
 
   const loadUser = async () => {
     try {
-      // 🔄 MIGRAÇÃO SUPABASE: Substituir por authService.getCurrentUser()
-      const currentUser = await base44.auth.me();
+      const { data: { user: currentUser }, error } = await supabase.auth.getUser();
+      if (error || !currentUser) {
+        window.location.href = '/login';
+        return;
+      }
       setUser(currentUser);
     } catch (error) {
-      base44.auth.redirectToLogin();
+      console.error('Erro ao carregar usuário:', error);
+      window.location.href = '/login';
     }
-  };
+  }; 
 
   const { data: appointments = [], isLoading } = useQuery({
     queryKey: ["myAppointments", user?.id],
-    queryFn: () => base44.entities.Appointment.filter({ client_id: user.id }, "-date"),
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from('appointments')
+        .select(`
+          *,
+          service:services(id, name, price),
+          barber:barbers(id, name),
+          barbershop:barbershops(id, name)
+        `)
+        .eq('client_id', user.id)
+        .order('start_time', { ascending: false });
+      if (error) throw error;
+      return (data || []).map(apt => ({
+        ...apt,
+        date: apt.start_time ? apt.start_time.split('T')[0] : apt.date,
+        time: apt.start_time ? new Date(apt.start_time).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : apt.time,
+        client_name: apt.user?.full_name || apt.client_name || 'Cliente'
+      }));
+    },
     enabled: !!user?.id,
   });
 
   const { data: barbershops = [] } = useQuery({
     queryKey: ["barbershops"],
-    queryFn: () => base44.entities.Barbershop.list(),
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from('barbershops')
+        .select('*')
+        .order('name');
+      if (error) throw error;
+      return data || [];
+    },
   });
 
   const { data: barbers = [] } = useQuery({
     queryKey: ["barbers"],
-    queryFn: () => base44.entities.Barber.list(),
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from('barbers')
+        .select('*')
+        .order('name');
+      if (error) throw error;
+      return data || [];
+    },
   });
 
   const cancelMutation = useMutation({
     mutationFn: async (appointment) => {
-      await base44.entities.Appointment.update(appointment.id, {
-        status: "cancelled",
-        cancelled_at: new Date().toISOString(),
-      });
+      const { data, error } = await supabase
+        .from('appointments')
+        .update({ status: "cancelled", cancelled_at: new Date().toISOString() })
+        .eq('id', appointment.id)
+        .select()
+        .single();
+      if (error) throw error;
+      return data;
     },
     onSuccess: () => {
-      queryClient.invalidateQueries(["myAppointments"]);
+      queryClient.invalidateQueries({ queryKey: ["myAppointments"] });
       toast.success("Agendamento cancelado com sucesso");
       setCancelingAppointment(null);
     },

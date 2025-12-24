@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from "react";
-import { base44 } from "@/api/base44Client";
+import { supabase } from "@/api/supabaseClient";
 import { useNavigate } from "react-router-dom";
 import { createPageUrl } from "@/utils";
 import { Star, Loader2, CheckCircle } from "lucide-react";
@@ -25,7 +25,11 @@ export default function LeaveReview() {
 
   const loadData = async () => {
     try {
-      const currentUser = await base44.auth.me();
+      const { data: { user: currentUser }, error: authError } = await supabase.auth.getUser();
+      if (authError || !currentUser) {
+        window.location.href = '/login';
+        return;
+      }
       setUser(currentUser);
 
       // Get appointment ID from URL
@@ -38,10 +42,20 @@ export default function LeaveReview() {
         return;
       }
 
-      const appointments = await base44.entities.Appointment.list();
-      const apt = appointments.find(a => a.id === appointmentId);
+      const { data: appointments, error: aptError } = await supabase
+        .from('appointments')
+        .select('*')
+        .eq('id', appointmentId);
 
-      if (!apt || apt.client_id !== currentUser.id) {
+      if (aptError || !appointments || appointments.length === 0) {
+        toast.error("Agendamento não encontrado");
+        navigate(createPageUrl("MyAppointments"));
+        return;
+      }
+
+      const apt = appointments[0];
+
+      if (apt.client_id !== currentUser.id) {
         toast.error("Agendamento não encontrado");
         navigate(createPageUrl("MyAppointments"));
         return;
@@ -49,16 +63,14 @@ export default function LeaveReview() {
 
       setAppointment(apt);
 
-      // Load barber and barbershop
-      const barbers = await base44.entities.Barber.list();
-      const barberData = barbers.find(b => b.id === apt.barber_id);
-      setBarber(barberData);
+      const { data: barberData } = await supabase.from('barbers').select('*').eq('id', apt.barber_id).limit(1).single();
+      setBarber(barberData || null);
 
-      const shops = await base44.entities.Barbershop.list();
-      const shop = shops.find(s => s.id === apt.barbershop_id);
-      setBarbershop(shop);
+      const { data: shop } = await supabase.from('barbershops').select('*').eq('id', apt.barbershop_id).limit(1).single();
+      setBarbershop(shop || null);
     } catch (error) {
-      base44.auth.redirectToLogin();
+      console.error('Erro ao carregar dados:', error);
+      window.location.href = '/login';
     }
   };
 
@@ -71,36 +83,50 @@ export default function LeaveReview() {
     setIsSubmitting(true);
 
     try {
-      await base44.entities.Review.create({
-        barbershop_id: appointment.barbershop_id,
-        barber_id: appointment.barber_id,
-        client_id: user.id,
-        client_name: user.full_name || user.email,
-        appointment_id: appointment.id,
-        rating,
-        comment: comment.trim()
-      });
+      const { data: createdReviews, error: createError } = await supabase
+        .from('reviews')
+        .insert({
+          barbershop_id: appointment.barbershop_id,
+          barber_id: appointment.barber_id,
+          client_id: user.id,
+          client_name: user.user_metadata?.full_name || user.email,
+          appointment_id: appointment.id,
+          rating,
+          comment: comment.trim()
+        })
+        .select();
+
+      if (createError) throw createError;
 
       // Update barber and barbershop ratings
-      const reviews = await base44.entities.Review.filter({ barbershop_id: appointment.barbershop_id });
-      const avgRating = reviews.reduce((sum, r) => sum + r.rating, 0) / reviews.length;
+      const { data: reviews } = await supabase
+        .from('reviews')
+        .select('*')
+        .eq('barbershop_id', appointment.barbershop_id);
 
-      await base44.entities.Barbershop.update(appointment.barbershop_id, {
-        rating: avgRating,
-        total_reviews: reviews.length
-      });
+      const avgRating = (reviews.reduce((sum, r) => sum + r.rating, 0) / reviews.length) || 0;
+
+      const { error: shopUpdateError } = await supabase
+        .from('barbershops')
+        .update({ rating: avgRating, total_reviews: reviews.length })
+        .eq('id', appointment.barbershop_id);
+
+      if (shopUpdateError) throw shopUpdateError;
 
       const barberReviews = reviews.filter(r => r.barber_id === appointment.barber_id);
-      const barberAvg = barberReviews.reduce((sum, r) => sum + r.rating, 0) / barberReviews.length;
+      const barberAvg = (barberReviews.reduce((sum, r) => sum + r.rating, 0) / barberReviews.length) || 0;
 
-      await base44.entities.Barber.update(appointment.barber_id, {
-        rating: barberAvg,
-        total_reviews: barberReviews.length
-      });
+      const { error: barberUpdateError } = await supabase
+        .from('barbers')
+        .update({ rating: barberAvg, total_reviews: barberReviews.length })
+        .eq('id', appointment.barber_id);
+
+      if (barberUpdateError) throw barberUpdateError;
 
       toast.success("Avaliação enviada com sucesso!");
       navigate(createPageUrl("MyAppointments"));
     } catch (error) {
+      console.error('Erro ao enviar avaliação:', error);
       toast.error("Erro ao enviar avaliação");
       setIsSubmitting(false);
     }

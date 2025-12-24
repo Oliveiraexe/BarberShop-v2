@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef } from "react";
-import { base44 } from "@/api/base44Client";
+import { supabase } from "@/api/supabaseClient";
+import { InvokeLLM } from "@/api/integrations";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card } from "@/components/ui/card";
@@ -29,11 +30,9 @@ export default function AISupport({ barbershopId, userId, userName }) {
 
   const loadMessages = async () => {
     try {
-      const msgs = await base44.entities.ChatMessage.filter({
-        barbershop_id: barbershopId,
-        client_id: userId
-      }, "-created_date", 50);
-      setMessages(msgs.reverse());
+      const { data: msgs, error: msgsError } = await supabase.from('chat_messages').select('*').eq('barbershop_id', barbershopId).eq('client_id', userId).order('created_date', { ascending: false }).limit(50);
+      if (msgsError) throw msgsError;
+      setMessages((msgs || []).reverse());
     } catch (error) {
       console.error("Erro ao carregar mensagens:", error);
     }
@@ -56,57 +55,29 @@ export default function AISupport({ barbershopId, userId, userName }) {
 
     try {
       // Salvar mensagem do usuário
-      await base44.entities.ChatMessage.create({
+      await supabase.from('chat_messages').insert({
         barbershop_id: barbershopId,
         client_id: userId,
         sender_type: "client",
         message: userMessage,
-        is_read: false
+        is_read: false,
+        created_date: new Date().toISOString()
       });
 
       // Buscar contexto da barbearia
-      const barbershops = await base44.entities.Barbershop.filter({ id: barbershopId });
-      const barbershop = barbershops[0];
+      const { data: barbershops, error: bsError } = await supabase.from('barbershops').select('*').eq('id', barbershopId).limit(1);
+      if (bsError) throw bsError;
+      const barbershop = barbershops?.[0];
 
-      const services = await base44.entities.Service.filter({ 
-        barbershop_id: barbershopId,
-        is_active: true
-      });
+      const { data: services, error: servicesError } = await supabase.from('services').select('*').eq('barbershop_id', barbershopId).eq('is_active', true);
+      if (servicesError) throw servicesError;
 
-      const barbers = await base44.entities.Barber.filter({
-        barbershop_id: barbershopId,
-        is_active: true
-      });
+      const { data: barbers, error: barbersError } = await supabase.from('barbers').select('*').eq('barbershop_id', barbershopId).eq('is_active', true);
+      if (barbersError) throw barbersError;
 
       // Gerar resposta com IA
-      const response = await base44.integrations.Core.InvokeLLM({
-        prompt: `Você é um assistente virtual da barbearia "${barbershop.name}".
-
-INFORMAÇÕES DA BARBEARIA:
-- Nome: ${barbershop.name}
-- Endereço: ${barbershop.address || "Não informado"}
-- Telefone: ${barbershop.phone || "Não informado"}
-- Horário: ${barbershop.opening_hours ? JSON.stringify(barbershop.opening_hours) : "9h às 20h de segunda a sábado"}
-
-SERVIÇOS DISPONÍVEIS:
-${services.map(s => `- ${s.name}: R$ ${s.price?.toFixed(2)} (${s.duration} min)`).join('\n')}
-
-BARBEIROS:
-${barbers.map(b => `- ${b.name}${b.specialties ? ` (${b.specialties.join(', ')})` : ''}`).join('\n')}
-
-CLIENTE: ${userName}
-
-MENSAGEM DO CLIENTE: "${userMessage}"
-
-Responda de forma amigável, profissional e útil. Se o cliente perguntar sobre:
-- Agendamento: Explique que pode agendar pelo site/app
-- Preços: Informe os valores dos serviços
-- Horários: Informe o horário de funcionamento
-- Localização: Informe o endereço
-- Serviços: Descreva o que oferecemos
-- Barbeiros: Mencione os profissionais
-
-Seja conciso (máximo 3-4 frases) e sempre termine oferecendo ajuda adicional.`,
+      const response = await InvokeLLM({
+        prompt: `Você é um assistente virtual da barbearia "${barbershop.name}".\n\nINFORMAÇÕES DA BARBEARIA:\n- Nome: ${barbershop.name}\n- Endereço: ${barbershop.address || "Não informado"}\n- Telefone: ${barbershop.phone || "Não informado"}\n- Horário: ${barbershop.opening_hours ? JSON.stringify(barbershop.opening_hours) : "9h às 20h de segunda a sábado"}\n\nSERVIÇOS DISPONÍVEIS:\n${services.map(s => `- ${s.name}: R$ ${s.price?.toFixed(2)} (${s.duration} min)`).join('\n')}\n\nBARBEIROS:\n${barbers.map(b => `- ${b.name}${b.specialties ? ` (${b.specialties.join(', ')})` : ''}`).join('\n')}\n\nCLIENTE: ${userName}\n\nMENSAGEM DO CLIENTE: "${userMessage}"\n\nResponda de forma amigável, profissional e útil. Se o cliente perguntar sobre:\n- Agendamento: Explique que pode agendar pelo site/app\n- Preços: Informe os valores dos serviços\n- Horários: Informe o horário de funcionamento\n- Localização: Informe o endereço\n- Serviços: Descreva o que oferecemos\n- Barbeiros: Mencione os profissionais\n\nSeja conciso (máximo 3-4 frases) e sempre termine oferecendo ajuda adicional.`,
       });
 
       // Adicionar resposta da IA
@@ -118,12 +89,13 @@ Seja conciso (máximo 3-4 frases) e sempre termine oferecendo ajuda adicional.`,
       setMessages(prev => [...prev, aiMsg]);
 
       // Salvar resposta da IA
-      await base44.entities.ChatMessage.create({
+      await supabase.from('chat_messages').insert({
         barbershop_id: barbershopId,
         client_id: userId,
         sender_type: "ai",
         message: response,
-        is_read: false
+        is_read: false,
+        created_date: new Date().toISOString()
       });
 
     } catch (error) {

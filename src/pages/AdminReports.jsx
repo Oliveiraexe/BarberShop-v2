@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from "react";
-import { base44 } from "@/api/base44Client";
+import { supabase } from "@/api/supabaseClient";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import { createPageUrl } from "@/utils";
@@ -68,33 +68,85 @@ export default function AdminReports() {
 
   const loadUser = async () => {
     try {
-      const currentUser = await base44.auth.me();
+      const { data: { user: currentUser }, error: userError } = await supabase.auth.getUser();
+      if (userError || !currentUser) {
+        window.location.href = '/login';
+        return;
+      }
       setUser(currentUser);
-      
-      const barbershops = await base44.entities.Barbershop.filter({ owner_id: currentUser.id });
-      if (barbershops.length > 0) {
-        setBarbershop(barbershops[0]);
+
+      const { data: shops, error: shopsError } = await supabase
+        .from('barbershops')
+        .select('*')
+        .eq('owner_id', currentUser.id);
+
+      if (shopsError) throw shopsError;
+      if (shops && shops.length > 0) {
+        setBarbershop(shops[0]);
       }
     } catch (error) {
-      base44.auth.redirectToLogin();
+      console.error('Erro ao carregar usuário:', error);
+      toast.error('Erro ao carregar dados');
+      window.location.href = '/login';
     }
   };
 
   const { data: appointments = [], isLoading: loadingAppointments } = useQuery({
     queryKey: ["reportAppointments", barbershop?.id],
-    queryFn: () => base44.entities.Appointment.filter({ barbershop_id: barbershop.id }),
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from('appointments')
+        .select(`
+          *,
+          service:services(id, name, price),
+          barber:barbers(id, name),
+          user:users(id, full_name, email)
+        `)
+        .eq('barbershop_id', barbershop.id)
+        .order('start_time', { ascending: false });
+
+      if (error) throw error;
+
+      return (data || []).map(apt => ({
+        ...apt,
+        date: apt.start_time ? apt.start_time.split('T')[0] : apt.date,
+        time: apt.start_time ? new Date(apt.start_time).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : apt.time,
+        client_name: apt.user?.full_name || 'Cliente',
+        client_email: apt.user?.email || '',
+        service_name: apt.service?.name || 'Serviço',
+        service_price: apt.price || apt.service?.price || 0,
+        client_id: apt.user?.id || apt.user_id,
+      }));
+    },
     enabled: !!barbershop?.id,
   });
 
   const { data: services = [] } = useQuery({
     queryKey: ["services", barbershop?.id],
-    queryFn: () => base44.entities.Service.filter({ barbershop_id: barbershop.id }),
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from('services')
+        .select('*')
+        .eq('barbershop_id', barbershop.id)
+        .order('name');
+      if (error) throw error;
+      return data || [];
+    },
     enabled: !!barbershop?.id,
   });
 
   const { data: barbers = [] } = useQuery({
     queryKey: ["barbers", barbershop?.id],
-    queryFn: () => base44.entities.Barber.filter({ barbershop_id: barbershop.id }),
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from('barbers')
+        .select('*')
+        .eq('barbershop_id', barbershop.id)
+        .eq('is_active', true)
+        .order('name');
+      if (error) throw error;
+      return data || [];
+    },
     enabled: !!barbershop?.id,
   });
 

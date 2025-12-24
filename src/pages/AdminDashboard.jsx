@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from "react";
-import { base44 } from "@/api/base44Client";
+import { supabase } from "@/api/supabaseClient";
 import { Link } from "react-router-dom";
+import { toast } from "sonner";
 import { createPageUrl } from "@/utils";
 import { useQuery } from "@tanstack/react-query";
 import {
@@ -39,33 +40,113 @@ export default function AdminDashboard() {
 
   const loadUser = async () => {
     try {
-      const currentUser = await base44.auth.me();
-      setUser(currentUser);
+      const { data: { user: currentUser }, error: userError } = await supabase.auth.getUser();
+      if (userError || !currentUser) {
+        window.location.href = '/login';
+        return;
+      }
+
+      const { data: userData, error: userDataError } = await supabase
+        .from('users')
+        .select('*')
+        .eq('id', currentUser.id)
+        .single();
+
+      if (userDataError) throw userDataError;
+      setUser(userData);
       
-      const barbershops = await base44.entities.Barbershop.filter({ owner_id: currentUser.id });
-      if (barbershops.length > 0) {
-        setBarbershop(barbershops[0]);
+      const { data: shops, error: shopsError } = await supabase
+        .from('barbershops')
+        .select('*')
+        .eq('owner_id', currentUser.id)
+        .eq('is_active', true);
+
+      if (shopsError) throw shopsError;
+      if (shops && shops.length > 0) {
+        setBarbershop(shops[0]);
       }
     } catch (error) {
-      base44.auth.redirectToLogin();
+      console.error('Erro ao carregar usuário:', error);
+      toast.error('Erro ao carregar dados');
+      window.location.href = '/login';
     }
   };
 
   const { data: appointments = [], isLoading: loadingAppointments } = useQuery({
     queryKey: ["adminAppointments", barbershop?.id],
-    queryFn: () => base44.entities.Appointment.filter({ barbershop_id: barbershop.id }, "-date"),
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from('appointments')
+        .select(`
+          *,
+          service:services(
+            id,
+            name,
+            duration_minutes,
+            price
+          ),
+          barber:barbers(
+            id,
+            name
+          ),
+          user:users(
+            id,
+            full_name,
+            email
+          )
+        `)
+        .eq('barbershop_id', barbershop.id)
+        .order('start_time', { ascending: false });
+
+      if (error) throw error;
+
+      return (data || []).map(apt => {
+        const start = apt.start_time ? parseISO(apt.start_time) : null;
+        return {
+          ...apt,
+          date: start ? format(start, 'yyyy-MM-dd') : apt.date,
+          time: start ? format(start, 'HH:mm') : apt.time,
+          client_name: apt.user?.full_name || 'Cliente',
+          client_email: apt.user?.email || '',
+          service_name: apt.service?.name || 'Serviço',
+          service_duration: apt.service?.duration_minutes || 30,
+          service_price: apt.price || apt.service?.price || 0,
+          client_id: apt.user?.id || apt.user_id,
+        };
+      });
+    },
     enabled: !!barbershop?.id,
   });
 
   const { data: barbers = [] } = useQuery({
     queryKey: ["adminBarbers", barbershop?.id],
-    queryFn: () => base44.entities.Barber.filter({ barbershop_id: barbershop.id }),
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from('barbers')
+        .select('*')
+        .eq('barbershop_id', barbershop.id)
+        .eq('is_active', true)
+        .order('name');
+
+      if (error) throw error;
+      return data || [];
+    },
     enabled: !!barbershop?.id,
   });
 
   const { data: services = [] } = useQuery({
     queryKey: ["adminServices", barbershop?.id],
-    queryFn: () => base44.entities.Service.filter({ barbershop_id: barbershop.id }),
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from('services')
+        .select('*')
+        .eq('barbershop_id', barbershop.id)
+        .eq('is_active', true)
+        .order('name');
+
+      if (error) throw error;
+      return data || [];
+    },
     enabled: !!barbershop?.id,
   });
 

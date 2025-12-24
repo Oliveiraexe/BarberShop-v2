@@ -7,7 +7,7 @@ import { buttonVariants } from "@/components/ui/button"
 
 function Calendar({
   className,
-  classNames,
+  classNames = {},
   showOutsideDays = true,
   ...props
 }) {

@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from "react";
 import { Link } from "react-router-dom";
 import { createPageUrl } from "@/utils";
-import { base44 } from "@/api/base44Client";
+import { supabase } from "@/api/supabaseClient";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -9,7 +9,7 @@ import { Star, MapPin, Clock, Heart } from "lucide-react";
 import { toast } from "sonner";
 import { useMutation, useQueryClient, useQuery } from "@tanstack/react-query";
 
-export default function BarbershopCard({ barbershop, distance, showFavorite = true }) {
+export default function BarbershopCard({ barbershop, distance = null, showFavorite = true }) {
   const queryClient = useQueryClient();
   const [user, setUser] = useState(null);
 
@@ -19,7 +19,11 @@ export default function BarbershopCard({ barbershop, distance, showFavorite = tr
 
   const loadUser = async () => {
     try {
-      const currentUser = await base44.auth.me();
+      const { data: { user: currentUser }, error } = await supabase.auth.getUser();
+      if (error || !currentUser) {
+        setUser(null);
+        return;
+      }
       setUser(currentUser);
     } catch (error) {
       setUser(null);
@@ -28,7 +32,11 @@ export default function BarbershopCard({ barbershop, distance, showFavorite = tr
 
   const { data: favorites = [] } = useQuery({
     queryKey: ["favorites", user?.id],
-    queryFn: () => base44.entities.FavoriteBarbershop.filter({ user_id: user.id }),
+    queryFn: async () => {
+      const { data, error } = await supabase.from('favorite_barbershops').select('*').eq('user_id', user.id);
+      if (error) throw error;
+      return data || [];
+    },
     enabled: !!user,
   });
 
@@ -38,16 +46,18 @@ export default function BarbershopCard({ barbershop, distance, showFavorite = tr
     mutationFn: async () => {
       if (isFavorite) {
         const fav = favorites.find(f => f.barbershop_id === barbershop.id);
-        await base44.entities.FavoriteBarbershop.delete(fav.id);
+        const { error } = await supabase.from('favorite_barbershops').delete().eq('id', fav.id);
+        if (error) throw error;
       } else {
-        await base44.entities.FavoriteBarbershop.create({
+        const { error } = await supabase.from('favorite_barbershops').insert({
           user_id: user.id,
           barbershop_id: barbershop.id,
         });
+        if (error) throw error;
       }
     },
     onSuccess: () => {
-      queryClient.invalidateQueries(["favorites"]);
+      queryClient.invalidateQueries({ queryKey: ["favorites"] });
       toast.success(isFavorite ? "Removido dos favoritos" : "Adicionado aos favoritos!");
     },
   });

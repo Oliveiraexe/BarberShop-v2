@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo } from "react";
-import { base44 } from "@/api/base44Client";
+import { supabase } from "@/api/supabaseClient";
 import { Link } from "react-router-dom";
 import { createPageUrl } from "@/utils";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
@@ -49,7 +49,11 @@ export default function Home() {
 
   const loadUser = async () => {
     try {
-      const currentUser = await base44.auth.me();
+      const { data: { user: currentUser }, error } = await supabase.auth.getUser();
+      if (error || !currentUser) {
+        setUser(null);
+        return;
+      }
       setUser(currentUser);
     } catch (error) {
       setUser(null);
@@ -59,10 +63,10 @@ export default function Home() {
   const { data: barbershops = [], isLoading } = useQuery({
     queryKey: ["barbershops"],
     queryFn: async () => {
-      // 🔄 MIGRAÇÃO SUPABASE: Substituir por entities.Barbershop.filter({ is_active: true })
-      const shops = await base44.entities.Barbershop.filter({ is_active: true });
+        const { data: shops, error } = await supabase.from('barbershops').select('*').eq('is_active', true).order('name');
+      if (error) throw error;
       // Adicionar coordenadas mockadas para demonstração (latitude/longitude)
-      return shops.map(shop => ({
+      return (shops || []).map(shop => ({
         ...shop,
         coordinates: shop.coordinates || {
           latitude: -23.5505 + (Math.random() - 0.5) * 0.5,
@@ -74,14 +78,19 @@ export default function Home() {
 
   const { data: favorites = [] } = useQuery({
     queryKey: ["favorites", user?.id],
-    // 🔄 MIGRAÇÃO SUPABASE: Substituir por entities.FavoriteBarbershop.filter()
-    queryFn: () => base44.entities.FavoriteBarbershop.filter({ user_id: user.id }),
+    queryFn: async () => {
+      const { data, error } = await supabase.from('favorite_barbershops').select('*').eq('user_id', user.id);
+      if (error) throw error;
+      return data || [];
+    },
     enabled: !!user,
   });
 
   const deleteMutation = useMutation({
-    // 🔄 MIGRAÇÃO SUPABASE: Substituir por entities.Barbershop.delete()
-    mutationFn: (barbershopId) => base44.entities.Barbershop.delete(barbershopId),
+    mutationFn: async (barbershopId) => {
+      const { error } = await supabase.from('barbershops').delete().eq('id', barbershopId);
+      if (error) throw error;
+    },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["barbershops"] });
       toast.success("Barbearia excluída com sucesso!");

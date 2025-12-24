@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from "react";
-import { base44 } from "@/api/base44Client";
+import { supabase } from "@/api/supabaseClient";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import { createPageUrl } from "@/utils";
@@ -33,27 +33,58 @@ export default function BarberDashboard() {
 
   const loadData = async () => {
     try {
-      const currentUser = await base44.auth.me();
+      const { data: { user: currentUser }, error: userError } = await supabase.auth.getUser();
+      if (userError || !currentUser) {
+        window.location.href = '/login';
+        return;
+      }
       setUser(currentUser);
 
       // Buscar perfil de barbeiro do usuário
-      const barbers = await base44.entities.Barber.filter({ email: currentUser.email });
-      if (barbers.length > 0) {
+      const { data: barbers, error: barberError } = await supabase
+        .from('barbers')
+        .select('*')
+        .eq('email', currentUser.email);
+      if (barberError) throw barberError;
+      if (barbers && barbers.length > 0) {
         setBarber(barbers[0]);
-        
-        // Buscar barbearia
-        const shop = await base44.entities.Barbershop.list();
-        const myShop = shop.find(s => s.id === barbers[0].barbershop_id);
-        setBarbershop(myShop);
+        const { data: shop, error: shopError } = await supabase
+          .from('barbershops')
+          .select('*')
+          .eq('id', barbers[0].barbershop_id)
+          .single();
+        if (shopError) throw shopError;
+        setBarbershop(shop);
       }
     } catch (error) {
-      base44.auth.redirectToLogin();
+      console.error('Erro ao carregar dados do barbeiro:', error);
+      toast.error('Erro ao carregar dados');
+      window.location.href = '/login';
     }
-  };
+  }; 
 
   const { data: appointments = [], isLoading } = useQuery({
     queryKey: ["barberAppointments", barber?.id],
-    queryFn: () => base44.entities.Appointment.filter({ barber_id: barber.id }, "-date"),
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from('appointments')
+        .select(`
+          *,
+          service:services(id, name, price),
+          barber:barbers(id, name, commission_percentage),
+          user:users(id, full_name, email)
+        `)
+        .eq('barber_id', barber.id)
+        .order('start_time', { ascending: false });
+      if (error) throw error;
+      return (data || []).map(apt => ({
+        ...apt,
+        date: apt.start_time ? apt.start_time.split('T')[0] : apt.date,
+        time: apt.start_time ? new Date(apt.start_time).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : apt.time,
+        client_name: apt.user?.full_name || 'Cliente',
+        service_price: apt.price || apt.service?.price || 0,
+      }));
+    },
     enabled: !!barber?.id,
   });
 

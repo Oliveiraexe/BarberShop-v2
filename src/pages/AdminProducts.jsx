@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from "react";
-import { base44 } from "@/api/base44Client";
+import { supabase } from "@/api/supabaseClient";
+import { InvokeLLM } from "@/api/integrations";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { 
   Package, 
@@ -48,42 +49,75 @@ export default function AdminProducts() {
 
   const loadData = async () => {
     try {
-      const currentUser = await base44.auth.me();
+      const { data: { user: currentUser }, error: userError } = await supabase.auth.getUser();
+      if (userError || !currentUser) {
+        window.location.href = '/login';
+        return;
+      }
       setUser(currentUser);
 
-      const shops = await base44.entities.Barbershop.filter({ owner_id: currentUser.id });
-      if (shops.length > 0) {
-        setBarbershop(shops[0]);
-      }
+      const { data: shops, error: shopsError } = await supabase
+        .from('barbershops')
+        .select('*')
+        .eq('owner_id', currentUser.id)
+        .eq('is_active', true);
+      if (shopsError) throw shopsError;
+      if (shops && shops.length > 0) setBarbershop(shops[0]);
     } catch (error) {
-      base44.auth.redirectToLogin();
+      window.location.href = `/login?next=${window.location.pathname}`;
     }
   };
 
   const { data: products = [] } = useQuery({
     queryKey: ["products", barbershop?.id],
-    queryFn: () => base44.entities.Product.filter({ barbershop_id: barbershop.id }),
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from('products')
+        .select('*')
+        .eq('barbershop_id', barbershop.id)
+        .order('name');
+      if (error) throw error;
+      return data || [];
+    },
     enabled: !!barbershop,
   });
 
   const { data: appointments = [] } = useQuery({
     queryKey: ["appointments", barbershop?.id],
-    queryFn: () => base44.entities.Appointment.filter({ 
-      barbershop_id: barbershop.id,
-      status: "completed"
-    }),
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from('appointments')
+        .select('*')
+        .eq('barbershop_id', barbershop.id)
+        .eq('status', 'completed');
+      if (error) throw error;
+      return data || [];
+    },
     enabled: !!barbershop,
   });
 
   const saveMutation = useMutation({
     mutationFn: async (data) => {
       if (editingProduct) {
-        return base44.entities.Product.update(editingProduct.id, data);
+        const { data: updated, error } = await supabase
+          .from('products')
+          .update(data)
+          .eq('id', editingProduct.id)
+          .select()
+          .single();
+        if (error) throw error;
+        return updated;
       }
-      return base44.entities.Product.create({ ...data, barbershop_id: barbershop.id });
+      const { data: created, error } = await supabase
+        .from('products')
+        .insert({ ...data, barbershop_id: barbershop.id })
+        .select()
+        .single();
+      if (error) throw error;
+      return created;
     },
     onSuccess: () => {
-      queryClient.invalidateQueries(["products"]);
+      queryClient.invalidateQueries({ queryKey: ["products"] });
       setShowDialog(false);
       setEditingProduct(null);
       toast.success(editingProduct ? "Produto atualizado!" : "Produto criado!");
@@ -91,9 +125,16 @@ export default function AdminProducts() {
   });
 
   const deleteMutation = useMutation({
-    mutationFn: (id) => base44.entities.Product.delete(id),
+    mutationFn: async (id) => {
+      const { error } = await supabase
+        .from('products')
+        .delete()
+        .eq('id', id);
+      if (error) throw error;
+      return true;
+    },
     onSuccess: () => {
-      queryClient.invalidateQueries(["products"]);
+      queryClient.invalidateQueries({ queryKey: ["products"] });
       toast.success("Produto excluído!");
     },
   });
@@ -118,7 +159,7 @@ export default function AdminProducts() {
         cost: p.cost
       }));
 
-      const response = await base44.integrations.Core.InvokeLLM({
+      const response = await InvokeLLM({
         prompt: `Analise o estoque e gere insights acionáveis:
 
 PRODUTOS:
@@ -153,7 +194,7 @@ Seja específico, prático e orientado a ação!`,
     const loadingToast = toast.loading("🤖 IA criando descrição...");
 
     try {
-      const response = await base44.integrations.Core.InvokeLLM({
+      const response = await InvokeLLM({
         prompt: `Crie uma descrição profissional e persuasiva para o produto de barbearia: "${productName}"
 
 A descrição deve:

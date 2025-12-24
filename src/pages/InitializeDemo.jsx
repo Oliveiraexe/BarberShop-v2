@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { base44 } from "@/api/base44Client";
+import { supabase } from "@/api/supabaseClient";
 import { useNavigate } from "react-router-dom";
 import { createPageUrl } from "@/utils";
 import {
@@ -102,15 +102,25 @@ export default function InitializeDemo() {
         }
       ];
 
-      for (const plan of plans) {
-        await base44.entities.SubscriptionPlan.create(plan);
-      }
+      // Inserir planos em lote
+      const { data: createdPlans, error: plansError } = await supabase
+        .from('subscription_plans')
+        .insert(plans)
+        .select();
+      if (plansError) throw plansError;
       addProgress("✓ 3 planos criados com sucesso");
 
       // 2. Marcar usuário atual como super admin
       addProgress("Configurando permissões de super admin...");
-      const currentUser = await base44.auth.me();
-      await base44.auth.updateMe({ is_super_admin: true });
+      const { data: { user: currentUser }, error: userError } = await supabase.auth.getUser();
+      if (userError || !currentUser) throw new Error('Usuário não autenticado');
+      const { data: updatedUser, error: updateUserError } = await supabase
+        .from('users')
+        .update({ is_super_admin: true })
+        .eq('id', currentUser.id)
+        .select()
+        .single();
+      if (updateUserError) throw updateUserError;
       addProgress("✓ Você agora é super admin!");
 
       // 3. Criar barbearias de exemplo
@@ -169,11 +179,12 @@ export default function InitializeDemo() {
         }
       ];
 
-      const createdBarbershops = [];
-      for (const shop of demoBarbershops) {
-        const created = await base44.entities.Barbershop.create(shop);
-        createdBarbershops.push(created);
-      }
+      // Criar barbearias de exemplo em lote
+      const { data: createdBarbershops, error: createdShopsError } = await supabase
+        .from('barbershops')
+        .insert(demoBarbershops)
+        .select();
+      if (createdShopsError) throw createdShopsError;
       addProgress("✓ 3 barbearias criadas");
 
       // 4. Criar barbeiros para cada barbearia
@@ -185,12 +196,14 @@ export default function InitializeDemo() {
         { name: "Lucas Oliveira", specialties: ["Corte Social", "Sobrancelha"] }
       ];
 
-      for (const barbershop of createdBarbershops) {
-        const numBarbers = barbershop.subscription_plan === "free" ? 1 : 3;
+      // Criar barbeiros para cada barbearia
+      const barberInserts = [];
+      for (const shop of createdBarbershops) {
+        const numBarbers = shop.subscription_plan === "free" ? 1 : 3;
         for (let i = 0; i < numBarbers; i++) {
           const barberData = barberNames[i % barberNames.length];
-          await base44.entities.Barber.create({
-            barbershop_id: barbershop.id,
+          barberInserts.push({
+            barbershop_id: shop.id,
             name: barberData.name,
             specialties: barberData.specialties,
             commission_percentage: 50,
@@ -199,6 +212,13 @@ export default function InitializeDemo() {
             total_reviews: Math.floor(Math.random() * 50) + 10
           });
         }
+      }
+      if (barberInserts.length > 0) {
+        const { data: createdBarbers, error: barbersError } = await supabase
+          .from('barbers')
+          .insert(barberInserts)
+          .select();
+        if (barbersError) throw barbersError;
       }
       addProgress("✓ Barbeiros criados");
 
@@ -212,31 +232,36 @@ export default function InitializeDemo() {
         { name: "Degradê", price: 50, duration: 35, category: "corte" }
       ];
 
-      for (const barbershop of createdBarbershops) {
+      const serviceInserts = [];
+      for (const shop of createdBarbershops) {
         for (const service of services) {
-          await base44.entities.Service.create({
-            barbershop_id: barbershop.id,
-            ...service,
-            is_active: true
-          });
+          serviceInserts.push({ barbershop_id: shop.id, ...service, is_active: true });
         }
+      }
+      if (serviceInserts.length > 0) {
+        const { data: createdServices, error: servicesError } = await supabase
+          .from('services')
+          .insert(serviceInserts)
+          .select();
+        if (servicesError) throw servicesError;
       }
       addProgress("✓ Serviços criados");
 
       // 6. Criar alguns agendamentos de exemplo
       addProgress("Criando agendamentos de exemplo...");
       const today = new Date();
-      const barbers = await base44.entities.Barber.list();
-      const allServices = await base44.entities.Service.list();
+      const { data: allBarbers, error: barbersListError } = await supabase.from('barbers').select('*');
+      if (barbersListError) throw barbersListError;
+      const { data: allServices, error: servicesListError } = await supabase.from('services').select('*');
+      if (servicesListError) throw servicesListError;
 
+      const appointmentInserts = [];
       for (let i = 0; i < 10; i++) {
-        const barber = barbers[Math.floor(Math.random() * barbers.length)];
-        const service = allServices.find(s => s.barbershop_id === barber.barbershop_id);
-        
+        const barber = allBarbers[Math.floor(Math.random() * allBarbers.length)];
+        const service = allServices.find(s => s.barbershop_id === barber.barbershop_id) || allServices[0];
         const date = new Date(today);
         date.setDate(date.getDate() + Math.floor(Math.random() * 7) - 3);
-        
-        await base44.entities.Appointment.create({
+        appointmentInserts.push({
           barbershop_id: barber.barbershop_id,
           barber_id: barber.id,
           client_id: currentUser.id,
@@ -251,6 +276,13 @@ export default function InitializeDemo() {
           time: `${9 + Math.floor(Math.random() * 8)}:00`,
           status: ["pending", "confirmed", "completed"][Math.floor(Math.random() * 3)]
         });
+      }
+      if (appointmentInserts.length > 0) {
+        const { data: createdAppointments, error: appointmentsError } = await supabase
+          .from('appointments')
+          .insert(appointmentInserts)
+          .select();
+        if (appointmentsError) throw appointmentsError;
       }
       addProgress("✓ Agendamentos criados");
 
