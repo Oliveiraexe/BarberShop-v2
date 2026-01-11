@@ -21,6 +21,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Card } from "@/components/ui/card";
 import { toast } from "sonner";
+import { goToLogin } from '@/lib/goToLogin';
 import PhoneInput from "@/components/utils/PhoneInput";
 
 
@@ -51,7 +52,7 @@ export default function CreateBarbershop() {
       const { data: { user: currentUser }, error } = await supabase.auth.getUser();
       if (error || !currentUser) {
         toast.error("❌ Faça login para continuar");
-        window.location.href = '/login';
+        goToLogin();
         return;
       }
       setUser(currentUser);
@@ -79,7 +80,7 @@ export default function CreateBarbershop() {
     } catch (error) {
       console.error("Erro ao carregar usuário:", error);
       toast.error("❌ Erro ao carregar seus dados. Faça login novamente.");
-      window.location.href = '/login';
+      goToLogin();
     }
   };
 

@@ -26,6 +26,7 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { toast } from "sonner";
+import { goToLogin } from '@/lib/goToLogin';
 
 export default function LoyaltyRewards() {
   const queryClient = useQueryClient();
@@ -42,13 +43,13 @@ export default function LoyaltyRewards() {
     try {
       const { data: { user: currentUser }, error } = await supabase.auth.getUser();
       if (error || !currentUser) {
-        window.location.href = '/login';
+        goToLogin();
         return;
       }
       setUser(currentUser);
     } catch (error) {
       console.error('Erro ao carregar usuário:', error);
-      window.location.href = '/login';
+      goToLogin();
     }
   };
 

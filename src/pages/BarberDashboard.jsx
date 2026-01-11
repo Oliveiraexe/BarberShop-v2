@@ -21,6 +21,7 @@ import { format, parseISO, isToday, isFuture } from "date-fns";
 import { ptBR } from "date-fns/locale";
 import AppointmentCard from "@/components/ui/AppointmentCard";
 import StatCard from "@/components/ui/StatCard";
+import { goToLogin } from '@/lib/goToLogin';
 
 export default function BarberDashboard() {
   const [user, setUser] = useState(null);
@@ -35,7 +36,7 @@ export default function BarberDashboard() {
     try {
       const { data: { user: currentUser }, error: userError } = await supabase.auth.getUser();
       if (userError || !currentUser) {
-        window.location.href = '/login';
+        goToLogin();
         return;
       }
       setUser(currentUser);
@@ -59,7 +60,7 @@ export default function BarberDashboard() {
     } catch (error) {
       console.error('Erro ao carregar dados do barbeiro:', error);
       toast.error('Erro ao carregar dados');
-      window.location.href = '/login';
+      goToLogin();
     }
   }; 
 

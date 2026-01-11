@@ -42,6 +42,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { toast } from "sonner";
+import { goToLogin } from '@/lib/goToLogin';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Link } from "react-router-dom";
@@ -96,7 +97,7 @@ export default function AdminServices() {
     try {
       const { data: { user: currentUser }, error } = await supabase.auth.getUser();
       if (error || !currentUser) {
-        window.location.href = '/login';
+        goToLogin();
         return;
       }
       setUser(currentUser);
@@ -107,7 +108,7 @@ export default function AdminServices() {
       }
     } catch (error) {
       console.error('Erro ao carregar usuário:', error);
-      window.location.href = '/login';
+      goToLogin();
     }
   };
 

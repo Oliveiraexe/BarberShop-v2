@@ -10,6 +10,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { toast } from "sonner";
+import { goToLogin } from '@/lib/goToLogin';
 
 export default function BarberServices() {
   const queryClient = useQueryClient();
@@ -32,7 +33,7 @@ export default function BarberServices() {
     try {
       const { data: { user: currentUser }, error } = await supabase.auth.getUser();
       if (error || !currentUser) {
-        window.location.href = '/login';
+        goToLogin();
         return;
       }
       setUser(currentUser);
@@ -44,6 +45,7 @@ export default function BarberServices() {
     } catch (error) {
       console.error('Erro ao carregar barbeiro:', error);
       window.location.href = '/login';
+      goToLogin();
     }
   };
 

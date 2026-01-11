@@ -8,6 +8,7 @@ import { Label } from "@/components/ui/label";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { toast } from "sonner";
+import { goToLogin } from '@/lib/goToLogin';
 
 const daysOfWeek = [
   { key: "monday", label: "Segunda-feira" },
@@ -21,6 +22,7 @@ const daysOfWeek = [
 
 export default function BarberAvailability() {
   const queryClient = useQueryClient();
+  const [isLoading, setIsLoading] = useState(true);
   const [user, setUser] = useState(null);
   const [barber, setBarber] = useState(null);
   const [workingHours, setWorkingHours] = useState({});
@@ -30,10 +32,11 @@ export default function BarberAvailability() {
   }, []);
 
   const loadData = async () => {
+    setIsLoading(true);
     try {
       const { data: { user: currentUser }, error } = await supabase.auth.getUser();
       if (error || !currentUser) {
-        window.location.href = '/login';
+        goToLogin(window.location.pathname);
         return;
       }
       setUser(currentUser);
@@ -45,12 +48,16 @@ export default function BarberAvailability() {
       }
     } catch (error) {
       console.error('Erro ao carregar barbeiro:', error);
-      window.location.href = '/login';
+      goToLogin(window.location.pathname);
+    }
+    finally {
+      setIsLoading(false);
     }
   };
 
   const saveMutation = useMutation({
     mutationFn: async (data) => {
+      if (!barber) throw new Error('Barber not loaded');
       const { error } = await supabase.from('barbers').update(data).eq('id', barber.id);
       if (error) throw error;
     },
@@ -65,10 +72,15 @@ export default function BarberAvailability() {
   };
 
   const toggleDay = (day) => {
-    setWorkingHours(prev => ({
-      ...prev,
-      [day]: prev[day] ? null : { start: "09:00", end: "18:00", enabled: true }
-    }));
+    setWorkingHours(prev => {
+      const exists = !!prev[day];
+      if (exists) {
+        const copy = { ...prev };
+        delete copy[day];
+        return copy;
+      }
+      return { ...prev, [day]: { start: '09:00', end: '18:00' } };
+    });
   };
 
   const updateTime = (day, field, value) => {
@@ -78,7 +90,7 @@ export default function BarberAvailability() {
     }));
   };
 
-  if (!barber) {
+  if (isLoading) {
     return (
       <div className="min-h-screen bg-[#FAFAFA] flex items-center justify-center">
         <Loader2 className="w-8 h-8 animate-spin text-[#C9A227]" />

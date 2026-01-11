@@ -56,13 +56,13 @@ export default function AdminPayments() {
         return;
       }
 
-n      const { data: userData, error: userDataError } = await supabase
+      const { data: userData, error: userDataError } = await supabase
         .from('users')
         .select('*')
         .eq('id', currentUser.id)
         .single();
 
-n      if (userDataError) throw userDataError;
+      if (userDataError) throw userDataError;
       setUser(userData);
       
       const { data: shops, error: shopsError } = await supabase
@@ -71,7 +71,7 @@ n      if (userDataError) throw userDataError;
         .eq('owner_id', currentUser.id)
         .eq('is_active', true);
 
-n      if (shopsError) throw shopsError;
+      if (shopsError) throw shopsError;
       if (shops && shops.length > 0) {
         setBarbershop(shops[0]);
       }
@@ -91,7 +91,7 @@ n      if (shopsError) throw shopsError;
         .eq('barbershop_id', barbershop.id)
         .limit(1);
 
-n      if (error) throw error;
+      if (error) throw error;
       if (data && data.length > 0) {
         setSettings(data[0]);
         return data[0];
@@ -109,8 +109,7 @@ n      if (error) throw error;
         .select('*')
         .eq('barbershop_id', barbershop.id)
         .eq('payment_status', 'paid');
-
-n      if (error) throw error;
+      if (error) throw error;
       return data || [];
     },
     enabled: !!barbershop?.id && settings.enabled,

@@ -21,6 +21,7 @@ import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { toast } from "sonner";
+import { goToLogin } from '@/lib/goToLogin';
 import { hasFeature } from "@/components/utils/PlanFeatures";
 
 export default function AdminProducts() {
@@ -51,7 +52,7 @@ export default function AdminProducts() {
     try {
       const { data: { user: currentUser }, error: userError } = await supabase.auth.getUser();
       if (userError || !currentUser) {
-        window.location.href = '/login';
+        goToLogin();
         return;
       }
       setUser(currentUser);
@@ -64,7 +65,7 @@ export default function AdminProducts() {
       if (shopsError) throw shopsError;
       if (shops && shops.length > 0) setBarbershop(shops[0]);
     } catch (error) {
-      window.location.href = `/login?next=${window.location.pathname}`;
+      goToLogin(window.location.pathname);
     }
   };
 

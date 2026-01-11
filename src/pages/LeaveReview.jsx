@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Textarea } from "@/components/ui/textarea";
 import { toast } from "sonner";
+import { goToLogin } from '@/lib/goToLogin';
 
 export default function LeaveReview() {
   const navigate = useNavigate();
@@ -27,7 +28,7 @@ export default function LeaveReview() {
     try {
       const { data: { user: currentUser }, error: authError } = await supabase.auth.getUser();
       if (authError || !currentUser) {
-        window.location.href = '/login';
+        goToLogin();
         return;
       }
       setUser(currentUser);
@@ -70,7 +71,7 @@ export default function LeaveReview() {
       setBarbershop(shop || null);
     } catch (error) {
       console.error('Erro ao carregar dados:', error);
-      window.location.href = '/login';
+      goToLogin();
     }
   };
 

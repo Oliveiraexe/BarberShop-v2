@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from "react";
 import { supabase } from "@/api/supabaseClient";
 import { UploadFile } from "@/api/integrations";
-import { Link, useNavigate } from "react-router-dom";
+import { Link } from "react-router-dom";
 import { createPageUrl } from "@/utils";
 import { useQuery } from "@tanstack/react-query";
 import { 
@@ -22,6 +22,7 @@ import { Label } from "@/components/ui/label";
 import { Card } from "@/components/ui/card";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { toast } from "sonner";
+import { goToLogin } from '@/lib/goToLogin';
 import BarbershopCard from "@/components/ui/BarbershopCard";
 
 export default function Profile() {
@@ -42,8 +43,7 @@ export default function Profile() {
     try {
       const { data: { user: authUser }, error: authError } = await supabase.auth.getUser();
       if (authError || !authUser) {
-        // Redirect to login with return URL
-        window.location.href = `/login?next=${window.location.pathname}`;
+        goToLogin(window.location.pathname);
         return;
       }
       const { data: profile, error: profileError } = await supabase.from('users').select('*').eq('id', authUser.id).single();
@@ -56,7 +56,7 @@ export default function Profile() {
         avatar_url: currentUser.avatar_url || ""
       });
     } catch (error) {
-      window.location.href = `/login?next=${window.location.pathname}`;
+      goToLogin(window.location.pathname);
     } finally {
       setIsLoading(false);
     }
@@ -68,11 +68,13 @@ export default function Profile() {
 
     try {
       const { data: { user: authUser } } = await supabase.auth.getUser();
-      if (!authUser) throw new Error('Not authenticated');
+      if (!authUser) {
+        goToLogin(window.location.pathname);
+        throw new Error('Not authenticated');
+      }
       const { error } = await supabase.from('users').update({
         full_name: formData.full_name,
-        phone: formData.phone,
-        avatar_url: formData.avatar_url
+        phone: formData.phone
       }).eq('id', authUser.id);
       // Note: if you store profile in auth metadata instead, modify accordingly
       if (error) throw error;

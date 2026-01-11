@@ -13,6 +13,7 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { toast } from "sonner";
+import { goToLogin } from '@/lib/goToLogin';
 import { format } from "date-fns";
 import { ptBR } from "date-fns/locale";
 
@@ -81,7 +82,7 @@ export default function AdminSubscription() {
     try {
       const { data: { user: currentUser }, error } = await supabase.auth.getUser();
       if (error || !currentUser) {
-        window.location.href = '/login';
+        goToLogin();
         return;
       }
       setUser(currentUser);
@@ -92,7 +93,7 @@ export default function AdminSubscription() {
       }
     } catch (error) {
       console.error('Erro ao carregar usuário:', error);
-      window.location.href = '/login';
+      goToLogin();
     } finally {
       setIsLoading(false);
     }

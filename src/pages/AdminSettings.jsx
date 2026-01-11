@@ -20,6 +20,7 @@ import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { toast } from "sonner";
 import PhoneInput from "@/components/utils/PhoneInput";
+import { goToLogin } from "@/lib/goToLogin";
 
 const defaultHours = {
   monday: { open: "09:00", close: "20:00", enabled: true },
@@ -68,7 +69,7 @@ export default function AdminSettings() {
     try {
       const { data: { user: currentUser }, error: userError } = await supabase.auth.getUser();
       if (userError || !currentUser) {
-        window.location.href = '/login';
+        goToLogin(window.location.pathname);
         return;
       }
       setUser(currentUser);
@@ -101,7 +102,7 @@ export default function AdminSettings() {
     } catch (error) {
       console.error('Erro ao carregar usuário:', error);
       toast.error('Erro ao carregar dados');
-      window.location.href = '/login';
+      goToLogin(window.location.pathname);
     } finally {
       setIsLoading(false);
     }

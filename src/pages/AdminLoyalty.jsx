@@ -94,22 +94,22 @@ export default function AdminLoyalty() {
         return;
       }
 
-n      const { data: userData, error: userDataError } = await supabase
+      const { data: userData, error: userDataError } = await supabase
         .from('users')
         .select('*')
         .eq('id', currentUser.id)
         .single();
 
-n      if (userDataError) throw userDataError;
+      if (userDataError) throw userDataError;
       setUser(userData);
 
-n      const { data: shops, error: shopsError } = await supabase
+      const { data: shops, error: shopsError } = await supabase
         .from('barbershops')
         .select('*')
         .eq('owner_id', currentUser.id)
         .eq('is_active', true);
 
-n      if (shopsError) throw shopsError;
+      if (shopsError) throw shopsError;
       if (shops && shops.length > 0) setBarbershop(shops[0]);
     } catch (error) {
       console.error('Erro ao carregar usuário:', error);
@@ -127,7 +127,7 @@ n      if (shopsError) throw shopsError;
         .eq('barbershop_id', barbershop.id)
         .limit(1);
 
-n      if (error) throw error;
+      if (error) throw error;
       if (data && data.length > 0) {
         setProgramSettings(data[0]);
         return data[0];

@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { supabase } from "@/api/supabaseClient";
-import { createPageUrl } from "./utils";
+import { createPageUrl } from "@/utils";
 import {
   Scissors,
   Calendar,
@@ -33,9 +33,6 @@ import {
   DropdownMenuItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
-  DropdownMenuSub,
-  DropdownMenuSubTrigger,
-  DropdownMenuSubContent,
 } from "@/components/ui/dropdown-menu";
 
 export default function Layout({ children, currentPageName }) {
@@ -333,22 +330,25 @@ export default function Layout({ children, currentPageName }) {
             {/* Desktop Navigation - Client */}
             {!isAdminPage && (
               <nav className="hidden md:flex items-center gap-1">
-                {clientNavItems.map((item) => (
-                  <Link
-                    key={item.page}
-                    to={createPageUrl(item.page)}
-                    className={`px-4 py-2 rounded-lg text-sm font-medium transition-all ${
-                      currentPageName === item.page
-                        ? "bg-[#C9A227] text-[#0A0A0B]"
-                        : "text-gray-400 hover:text-white hover:bg-[#1A1A1B]"
-                    }`}
-                  >
-                    <span className="flex items-center gap-2">
-                      <item.icon className="w-4 h-4" />
-                      {item.name}
-                    </span>
-                  </Link>
-                ))}
+                {clientNavItems.map((item) => {
+                  const Icon = item.icon;
+                  return (
+                    <Link
+                      key={item.page}
+                      to={createPageUrl(item.page)}
+                      className={`px-4 py-2 rounded-lg text-sm font-medium transition-all ${
+                        currentPageName === item.page
+                          ? "bg-[#C9A227] text-[#0A0A0B]"
+                          : "text-gray-400 hover:text-white hover:bg-[#1A1A1B]"
+                      }`}
+                    >
+                      <span className="flex items-center gap-2">
+                        <Icon className="w-4 h-4" />
+                        {item.name}
+                      </span>
+                    </Link>
+                  );
+                })}
               </nav>
             )}
 
@@ -540,21 +540,24 @@ export default function Layout({ children, currentPageName }) {
                       </>
                     ) : (
                       <>
-                        {clientNavItems.map((item) => (
-                          <Link
-                            key={item.page}
-                            to={createPageUrl(item.page)}
-                            onClick={() => setIsOpen(false)}
-                            className={`flex items-center gap-3 px-4 py-3 rounded-lg text-sm font-medium ${
-                              currentPageName === item.page
-                                ? "bg-[#C9A227] text-[#0A0A0B]"
-                                : "text-gray-400 hover:bg-[#1A1A1B]"
-                            }`}
-                          >
-                            <item.icon className="w-5 h-5" />
-                            {item.name}
-                          </Link>
-                        ))}
+                        {clientNavItems.map((item) => {
+                          const Icon = item.icon;
+                          return (
+                            <Link
+                              key={item.page}
+                              to={createPageUrl(item.page)}
+                              onClick={() => setIsOpen(false)}
+                              className={`flex items-center gap-3 px-4 py-3 rounded-lg text-sm font-medium ${
+                                currentPageName === item.page
+                                  ? "bg-[#C9A227] text-[#0A0A0B]"
+                                  : "text-gray-400 hover:bg-[#1A1A1B]"
+                              }`}
+                            >
+                              <Icon className="w-5 h-5" />
+                              {item.name}
+                            </Link>
+                          );
+                        })}
                         
                         {userBarbershop && (
                           <Link to={createPageUrl("AdminDashboard")} onClick={() => setIsOpen(false)}

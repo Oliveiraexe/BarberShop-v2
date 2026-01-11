@@ -44,6 +44,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Switch } from "@/components/ui/switch";
 import { toast } from "sonner";
+import { goToLogin } from '@/lib/goToLogin';
 import PhoneInput from "@/components/utils/PhoneInput";
 
 const roleLabels = {
@@ -89,7 +90,7 @@ export default function AdminStaff() {
     try {
       const { data: { user: currentUser }, error: userError } = await supabase.auth.getUser();
       if (userError || !currentUser) {
-        window.location.href = '/login';
+        goToLogin();
         return;
       }
       setUser(currentUser);
@@ -106,7 +107,7 @@ export default function AdminStaff() {
     } catch (error) {
       console.error('Erro ao carregar usuário:', error);
       toast.error('Erro ao carregar dados');
-      window.location.href = '/login';
+      goToLogin();
     }
   }; 
 

@@ -64,7 +64,7 @@ export default function AdminMarketing() {
         .eq('barbershop_id', barbershop.id)
         .eq('status', 'completed');
 
-n      if (error) throw error;
+      if (error) throw error;
       return data || [];
     },
     enabled: !!barbershop,
@@ -80,7 +80,7 @@ n      if (error) throw error;
         .eq('is_active', true)
         .order('name');
 
-n      if (error) throw error;
+      if (error) throw error;
       return data || [];
     },
     enabled: !!barbershop,

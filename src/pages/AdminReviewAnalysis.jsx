@@ -17,6 +17,7 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { toast } from "sonner";
+import { goToLogin } from '@/lib/goToLogin';
 import { hasFeature } from "@/components/utils/PlanFeatures";
 
 export default function AdminReviewAnalysis() {
@@ -34,7 +35,7 @@ export default function AdminReviewAnalysis() {
     try {
       const { data: { user: currentUser }, error: userError } = await supabase.auth.getUser();
       if (userError || !currentUser) {
-        window.location.href = '/login';
+        goToLogin();
         return;
       }
       setUser(currentUser);
@@ -51,7 +52,7 @@ export default function AdminReviewAnalysis() {
     } catch (error) {
       console.error('Erro ao carregar usuário:', error);
       toast.error('Erro ao carregar dados');
-      window.location.href = '/login';
+      goToLogin();
     }
   };
 

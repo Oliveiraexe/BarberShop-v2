@@ -16,6 +16,7 @@ import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { toast } from "sonner";
+import { goToLogin } from '@/lib/goToLogin';
 import { format } from "date-fns";
 import { ptBR } from "date-fns/locale";
 
@@ -33,8 +34,8 @@ export default function AdminReviews() {
   const loadUser = async () => {
     try {
       const { data: { user: currentUser }, error: userError } = await supabase.auth.getUser();
-      if (userError || !currentUser) {
-        window.location.href = '/login';
+      if (userError || !currentCurrent) {
+        goToLogin();
         return;
       }
       setUser(currentUser);
@@ -51,7 +52,7 @@ export default function AdminReviews() {
     } catch (error) {
       console.error('Erro ao carregar usuário:', error);
       toast.error('Erro ao carregar dados');
-      window.location.href = '/login';
+      goToLogin();
     }
   };
 

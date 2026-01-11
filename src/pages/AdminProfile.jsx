@@ -21,6 +21,7 @@ import { Card } from "@/components/ui/card";
 import { Switch } from "@/components/ui/switch";
 import { toast } from "sonner";
 import PhoneInput from "@/components/utils/PhoneInput";
+import { goToLogin } from '@/lib/goToLogin';
 
 const dayNames = {
   monday: "Segunda",
@@ -73,7 +74,7 @@ export default function AdminProfile() {
     try {
       const { data: { user: currentUser }, error: userError } = await supabase.auth.getUser();
       if (userError || !currentUser) {
-        window.location.href = '/login';
+        goToLogin();
         return;
       }
       setUser(currentUser);
@@ -107,7 +108,7 @@ export default function AdminProfile() {
     } catch (error) {
       console.error('Erro ao carregar usuário:', error);
       toast.error('Erro ao carregar dados');
-      window.location.href = '/login';
+      goToLogin();
     } finally {
       setIsLoading(false);
     }

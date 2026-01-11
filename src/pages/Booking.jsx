@@ -19,6 +19,7 @@ import { Card } from "@/components/ui/card";
 import { Calendar } from "@/components/ui/calendar";
 import { Textarea } from "@/components/ui/textarea";
 import { toast } from "sonner";
+import { goToLogin } from '@/lib/goToLogin';
 import { format, addDays, isBefore, startOfDay, parseISO } from "date-fns";
 import { ptBR } from "date-fns/locale";
 import ServiceCard from "@/components/ui/ServiceCard";
@@ -64,13 +65,13 @@ export default function Booking() {
     try {
       const { data: { user: currentUser }, error } = await supabase.auth.getUser();
       if (error || !currentUser) {
-        window.location.href = `/login?redirect=${encodeURIComponent(window.location.href)}`;
+        goToLogin(window.location.href, 'redirect');
         return;
       }
       setUser(currentUser);
     } catch (error) {
       console.error('Erro ao carregar usuário:', error);
-      window.location.href = `/login?redirect=${encodeURIComponent(window.location.href)}`;
+      goToLogin(window.location.href, 'redirect');
     }
   };
 
@@ -193,7 +194,7 @@ export default function Booking() {
 
   const handleSubmit = async (payment = null) => {
     if (!user) {
-      window.location.href = `/login?next=${window.location.href}`;
+      goToLogin(window.location.href, 'next');
       return;
     }
 
